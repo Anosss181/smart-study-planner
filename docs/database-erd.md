@@ -29,7 +29,7 @@ The database consists of five main tables:
         "secondaryTextColor": "#1E293B",
         "tertiaryColor": "#CCFBF1",
         "tertiaryTextColor": "#1E293B",
-        "lineColor": "#0F766E",
+        "lineColor": "#2DD4BF",
         "textColor": "#1E293B",
         "mainBkg": "#F1F5F9",
         "attributeBackgroundColorOdd": "#F1F5F9",

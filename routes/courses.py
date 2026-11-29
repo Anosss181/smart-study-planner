@@ -9,7 +9,8 @@ from flask import (
 from database.operations import (
     get_subjects,
     add_subject,
-    update_subject
+    update_subject,
+    delete_subject
 )
 courses_bp = Blueprint("courses", __name__)
 
@@ -93,3 +94,28 @@ def edit_course(course_id):
         "edit_course.html",
         course=course
     )
+
+@courses_bp.route("/courses/delete/<int:course_id>", methods=["POST"])
+def delete_course(course_id):
+
+    courses = get_subjects()
+
+    course = next(
+        (c for c in courses if c["id"] == course_id),
+        None
+    )
+
+    if course is None:
+        return "Course not found.", 404
+
+    try:
+        delete_subject(course_id)
+
+    except sqlite3.IntegrityError:
+        return render_template(
+            "courses.html",
+            courses=get_subjects(),
+            error="Cannot delete a course with related lectures or exams."
+        ), 400
+
+    return redirect(url_for("courses.show_courses"))

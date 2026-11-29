@@ -11,6 +11,11 @@
 
     <p>Manage your academic courses.</p>
 
+   <a href="{{ url_for('courses.create_course') }}">
+    + Add New Course
+</a>
+
+<br><br>
     <table border="1">
         <thead>
             <tr>
@@ -21,17 +26,25 @@
         </thead>
 
         <tbody>
+
+            {% for course in courses %}
+
             <tr>
-                <td>Software Engineering</td>
-                <td>SE101</td>
+                <td>{{ course.name }}</td>
+                <td>{{ course.code or '-' }}</td>
                 <td>Edit | Delete</td>
             </tr>
 
+            {% else %}
+
             <tr>
-                <td>Database Systems</td>
-                <td>DB101</td>
-                <td>Edit | Delete</td>
+                <td colspan="3">
+                    No courses added yet.
+                </td>
             </tr>
+
+            {% endfor %}
+
         </tbody>
     </table>
 

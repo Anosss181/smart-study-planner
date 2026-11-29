@@ -51,6 +51,13 @@ def delete_subject(subject_id):
 # Lecture Management
 # =========================
 
+def _execute_lecture_update(query, params=()):
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.execute(query, params)
+            return cursor.rowcount
+
+
 def add_lecture(subject_id, title, duration):
     return execute_write(
         """INSERT INTO lectures
@@ -71,13 +78,15 @@ def get_lectures():
 
 def get_lectures_by_subject(subject_id):
     return execute_read(
-        "SELECT * FROM lectures WHERE subject_id = ?",
+        """SELECT * FROM lectures
+           WHERE subject_id = ?
+           ORDER BY id""",
         (subject_id,)
     )
 
 
 def update_lecture(lecture_id, title, duration):
-    execute_write(
+    return _execute_lecture_update(
         """UPDATE lectures SET title = ?, duration = ?
            WHERE id = ?""",
         (title, duration, lecture_id)
@@ -85,14 +94,14 @@ def update_lecture(lecture_id, title, duration):
 
 
 def complete_lecture(lecture_id):
-    execute_write(
+    return _execute_lecture_update(
         "UPDATE lectures SET is_completed = 1 WHERE id = ?",
         (lecture_id,)
     )
 
 
 def delete_lecture(lecture_id):
-    execute_write(
+    return _execute_lecture_update(
         "DELETE FROM lectures WHERE id = ?",
         (lecture_id,)
     )

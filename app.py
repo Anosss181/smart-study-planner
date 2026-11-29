@@ -1,10 +1,11 @@
-
 from flask import Flask, render_template
 from routes.courses import courses_bp
+from routes.lectures import lectures_bp
 
 app = Flask(__name__)
 
 app.register_blueprint(courses_bp)
+app.register_blueprint(lectures_bp)
 
 
 @app.route("/")

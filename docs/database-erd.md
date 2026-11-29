@@ -151,7 +151,7 @@ The ER diagram follows the 60-30-10 UI/UX color principle.
 |---|---|---|---|
 | 60% | Light Slate | #F1F5F9 | Main table backgrounds |
 | 30% | Dark Slate | #1E293B | Text and table borders |
-| 10% | Teal | #0F766E | Relationship lines and accents |
+| 10% | Teal | #2DD4BF | Relationship lines and accents |
 
 This color palette is intended to improve readability,
 visual hierarchy, and contrast.
@@ -205,4 +205,5 @@ All initial automated database unit tests passed successfully.
 - [x] Entity Relationship Diagram
 - [ ] Flask integration
 - [ ] Code review
-- [ ] Merge into main branch
+- [x] Database merged into main (PR #22)
+- [ ] ER diagram merged into main

@@ -6,8 +6,11 @@ from flask import (
     request, redirect, url_for
 )
 
-from database.operations import get_subjects, add_subject
-
+from database.operations import (
+    get_subjects,
+    add_subject,
+    update_subject
+)
 courses_bp = Blueprint("courses", __name__)
 
 
@@ -47,3 +50,46 @@ def create_course():
         return redirect(url_for("courses.show_courses"))
 
     return render_template("add_course.html")
+
+
+@courses_bp.route("/courses/edit/<int:course_id>", methods=["GET", "POST"])
+def edit_course(course_id):
+
+    courses = get_subjects()
+
+    course = next(
+        (c for c in courses if c["id"] == course_id),
+        None
+    )
+
+    if course is None:
+        return "Course not found.", 404
+
+    if request.method == "POST":
+
+        name = request.form.get("name", "").strip()
+        code = request.form.get("code", "").strip().upper()
+
+        if not name or not code:
+            return render_template(
+                "edit_course.html",
+                course=course,
+                error="All fields are required."
+            ), 400
+
+        try:
+            update_subject(course_id, name, code)
+
+        except sqlite3.IntegrityError:
+            return render_template(
+                "edit_course.html",
+                course=course,
+                error="Course code already exists."
+            ), 400
+
+        return redirect(url_for("courses.show_courses"))
+
+    return render_template(
+        "edit_course.html",
+        course=course
+    )

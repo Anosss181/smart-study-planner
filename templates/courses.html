@@ -25,27 +25,34 @@
             </tr>
         </thead>
 
-        <tbody>
+      
+<tbody>
 
-            {% for course in courses %}
+    {% for course in courses %}
 
-            <tr>
-                <td>{{ course.name }}</td>
-                <td>{{ course.code or '-' }}</td>
-                <td>Edit | Delete</td>
-            </tr>
+    <tr>
+        <td>{{ course.name }}</td>
+        <td>{{ course.code or '-' }}</td>
 
-            {% else %}
+        <td>
+            <a href="{{ url_for('courses.edit_course', course_id=course.id) }}">
+                Edit
+            </a>
 
-            <tr>
-                <td colspan="3">
-                    No courses added yet.
-                </td>
-            </tr>
+            | Delete
+        </td>
+    </tr>
 
-            {% endfor %}
+    {% else %}
 
-        </tbody>
+    <tr>
+        <td colspan="3">No courses added yet.</td>
+    </tr>
+
+    {% endfor %}
+
+</tbody>
+
     </table>
 
     <br>

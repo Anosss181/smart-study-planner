@@ -1,12 +1,219 @@
 
-from datetime import date
+from datetime import date, datetime, timedelta
 
 
-def sort_tasks(tasks):
-    return sorted(
-        tasks,
-        key=lambda task: (
-            date.fromisoformat(task["deadline"]),
-            task.get("priority", 1)
+SESSION_MINUTES = 60
+
+
+def generate_schedule(
+    lectures,
+    exams,
+    availability,
+    existing_sessions,
+    session_minutes=SESSION_MINUTES
+):
+    """
+    Generate study sessions based on:
+    - Lecture duration
+    - Nearest exam deadline
+    - Available study time
+    - Existing study sessions
+    """
+
+    if session_minutes <= 0:
+        raise ValueError("Session duration must be positive.")
+
+    # Find the nearest exam date for each subject
+    exam_dates = {}
+
+    for exam in exams:
+        subject_id = exam["subject_id"]
+        exam_date = date.fromisoformat(exam["exam_date"])
+
+        if (
+            subject_id not in exam_dates
+            or exam_date < exam_dates[subject_id]
+        ):
+            exam_dates[subject_id] = exam_date
+
+    # Calculate already scheduled minutes for each lecture
+    scheduled_minutes = {}
+
+    for session in existing_sessions:
+        lecture_id = session["lecture_id"]
+
+        start = datetime.strptime(
+            session["start_time"], "%H:%M"
+        )
+        end = datetime.strptime(
+            session["end_time"], "%H:%M"
+        )
+
+        minutes = int((end - start).total_seconds() / 60)
+
+        scheduled_minutes[lecture_id] = (
+            scheduled_minutes.get(lecture_id, 0) + minutes
+        )
+
+    # Prepare available time slots
+    slots = []
+
+    for item in availability:
+        study_date = date.fromisoformat(item["study_date"])
+
+        start = datetime.strptime(
+            item["start_time"], "%H:%M"
+        )
+        end = datetime.strptime(
+            item["end_time"], "%H:%M"
+        )
+
+        if end <= start:
+            continue
+
+        slots.append({
+            "date": study_date,
+            "start": start,
+            "end": end
+        })
+
+    slots.sort(key=lambda slot: (slot["date"], slot["start"]))
+        # Merge overlapping availability slots
+    merged_slots = []
+
+    for slot in slots:
+        if (
+            merged_slots
+            and merged_slots[-1]["date"] == slot["date"]
+            and slot["start"] <= merged_slots[-1]["end"]
+        ):
+            merged_slots[-1]["end"] = max(
+                merged_slots[-1]["end"],
+                slot["end"]
+            )
+        else:
+            merged_slots.append(slot.copy())
+
+    slots = merged_slots
+
+    # Remove time occupied by existing sessions
+    free_slots = []
+
+    for slot in slots:
+        busy = []
+
+        for session in existing_sessions:
+            if session["study_date"] != slot["date"].isoformat():
+                continue
+
+            busy_start = datetime.strptime(
+                session["start_time"], "%H:%M"
+            )
+            busy_end = datetime.strptime(
+                session["end_time"], "%H:%M"
+            )
+
+            if busy_start < slot["end"] and busy_end > slot["start"]:
+                busy.append((
+                    max(busy_start, slot["start"]),
+                    min(busy_end, slot["end"])
+                ))
+
+        busy.sort()
+
+        current = slot["start"]
+
+        for busy_start, busy_end in busy:
+            if current < busy_start:
+                free_slots.append({
+                    "date": slot["date"],
+                    "start": current,
+                    "end": busy_start
+                })
+
+            current = max(current, busy_end)
+
+        if current < slot["end"]:
+            free_slots.append({
+                "date": slot["date"],
+                "start": current,
+                "end": slot["end"]
+            })
+
+    # Sort incomplete lectures by nearest exam
+    pending = [
+        lecture for lecture in lectures
+        if not lecture["is_completed"]
+    ]
+
+    pending.sort(
+        key=lambda lecture: (
+            exam_dates.get(lecture["subject_id"], date.max),
+            lecture["id"]
         )
     )
+
+    generated = []
+    unscheduled = []
+
+    # Allocate available time to lectures
+    for lecture in pending:
+        lecture_id = lecture["id"]
+
+        remaining = (
+            lecture["duration"]
+            - scheduled_minutes.get(lecture_id, 0)
+        )
+
+        if remaining <= 0:
+            continue
+
+        deadline = exam_dates.get(
+            lecture["subject_id"], date.max
+        )
+
+        for slot in free_slots:
+            if remaining <= 0:
+                break
+
+            if slot["date"] >= deadline:
+                continue
+
+            # Keep creating sessions while time is available
+            while remaining > 0:
+                available_minutes = int(
+                    (slot["end"] - slot["start"]).total_seconds() / 60
+                )
+
+                if available_minutes <= 0:
+                    break
+
+                duration = min(
+                    session_minutes,
+                    remaining,
+                    available_minutes
+                )
+
+                session_start = slot["start"]
+                session_end = session_start + timedelta(minutes=duration)
+
+                generated.append({
+                    "lecture_id": lecture_id,
+                    "study_date": slot["date"].isoformat(),
+                    "start_time": session_start.strftime("%H:%M"),
+                    "end_time": session_end.strftime("%H:%M")
+                })
+
+                slot["start"] = session_end
+                remaining -= duration
+
+        if remaining > 0:
+            unscheduled.append({
+                "lecture_id": lecture_id,
+                "remaining_minutes": remaining
+            })
+
+    return {
+        "sessions": generated,
+        "unscheduled": unscheduled
+    }

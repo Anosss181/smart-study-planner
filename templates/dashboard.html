@@ -1,0 +1,78 @@
+
+{% extends "base.html" %}
+
+{% block title %}Dashboard{% endblock %}
+
+{% block content %}
+
+<h1>Welcome to Smart Study Planner!</h1>
+<p>Here is your study overview.</p>
+
+<div class="dashboard-cards">
+
+    <div class="card">
+        <h3>Total Courses</h3>
+        <h2>{{ total_courses }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Upcoming Exams</h3>
+        <h2>{{ upcoming_exams }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Completed Sessions</h3>
+        <h2>{{ completed_sessions }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Study Progress</h3>
+        <h2>{{ progress }}%</h2>
+    </div>
+
+</div>
+
+<h2>Study Sessions</h2>
+
+<table class="table">
+    <thead>
+        <tr>
+            <th>Course</th>
+            <th>Lecture</th>
+            <th>Date</th>
+            <th>Start Time</th>
+            <th>End Time</th>
+            <th>Status</th>
+        </tr>
+    </thead>
+
+    <tbody>
+        {% for session in sessions %}
+        <tr>
+            <td>{{ session.subject_name }}</td>
+            <td>{{ session.lecture_title }}</td>
+            <td>{{ session.study_date }}</td>
+            <td>{{ session.start_time }}</td>
+            <td>{{ session.end_time }}</td>
+            <td>
+                {% if session.is_completed %}
+                    Completed
+                {% else %}
+                    Pending
+                    <button type="button"
+                            data-session-id="{{ session.id }}"
+                            onclick="completeSession(this.dataset.sessionId)">
+                        Mark as Completed
+                    </button>
+                {% endif %}
+            </td>
+        </tr>
+        {% else %}
+        <tr>
+            <td colspan="6">No study sessions found.</td>
+        </tr>
+        {% endfor %}
+    </tbody>
+</table>
+
+{% endblock %}

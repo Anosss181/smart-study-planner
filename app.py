@@ -1,7 +1,15 @@
 
 from flask import Flask, render_template
+from database.db import init_db
+from routes.academic import academic_bp
 
 app = Flask(__name__)
+
+# Initialize database
+init_db()
+
+# Register academic routes
+app.register_blueprint(academic_bp)
 
 
 @app.route("/")

@@ -107,9 +107,17 @@ def delete_lecture(lecture_id):
     )
 
 
+
 # =========================
 # Exam Management
 # =========================
+
+def _execute_exam_update(query, params=()):
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.execute(query, params)
+            return cursor.rowcount
+
 
 def add_exam(subject_id, title, exam_date):
     return execute_write(
@@ -135,12 +143,12 @@ def get_upcoming_exams():
            FROM exams
            JOIN subjects ON exams.subject_id = subjects.id
            WHERE exam_date >= date('now', 'localtime')
-           ORDER BY exam_date"""
+           ORDER BY exams.exam_date"""
     )
 
 
 def update_exam(exam_id, title, exam_date):
-    execute_write(
+    return _execute_exam_update(
         """UPDATE exams SET title = ?, exam_date = ?
            WHERE id = ?""",
         (title, exam_date, exam_id)
@@ -148,7 +156,7 @@ def update_exam(exam_id, title, exam_date):
 
 
 def delete_exam(exam_id):
-    execute_write(
+    return _execute_exam_update(
         "DELETE FROM exams WHERE id = ?",
         (exam_id,)
     )

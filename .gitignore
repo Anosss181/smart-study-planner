@@ -7,22 +7,22 @@ __pycache__/
 *.pyc
 *.pyo
 
-# Environment Variables
-.env
-
-# Local Database
+# Database
 *.db
 *.sqlite
 *.sqlite3
 instance/
 
+# Environment Variables
+.env
+
 # Testing
 .pytest_cache/
 .coverage
 
-# IDE Settings
+# VS Code
 .vscode/
 
-# Operating System Files
+# Operating System
 .DS_Store
 Thumbs.db

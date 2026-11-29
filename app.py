@@ -1,15 +1,16 @@
-
 from flask import Flask, render_template
 from database.db import init_db
 from routes.academic import academic_bp
+from routes.courses import courses_bp
 
 app = Flask(__name__)
 
-# Initialize database
+# Initialize SQLite database
 init_db()
 
-# Register academic routes
+# Register Blueprints
 app.register_blueprint(academic_bp)
+app.register_blueprint(courses_bp)
 
 
 @app.route("/")

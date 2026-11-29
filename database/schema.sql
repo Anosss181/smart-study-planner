@@ -1,0 +1,56 @@
+
+CREATE TABLE IF NOT EXISTS subjects (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    name TEXT NOT NULL,
+    code TEXT UNIQUE
+);
+
+CREATE TABLE IF NOT EXISTS lectures (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    duration INTEGER NOT NULL CHECK (duration > 0),
+    is_completed INTEGER NOT NULL DEFAULT 0
+        CHECK (is_completed IN (0, 1)),
+    FOREIGN KEY (subject_id) REFERENCES subjects(id)
+);
+
+CREATE TABLE IF NOT EXISTS exams (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    subject_id INTEGER NOT NULL,
+    title TEXT NOT NULL,
+    exam_date TEXT NOT NULL,
+    FOREIGN KEY (subject_id) REFERENCES subjects(id)
+);
+
+CREATE TABLE IF NOT EXISTS availability (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    study_date TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    CHECK (end_time > start_time)
+);
+
+CREATE TABLE IF NOT EXISTS study_sessions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    lecture_id INTEGER NOT NULL,
+    study_date TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+    is_completed INTEGER NOT NULL DEFAULT 0
+        CHECK (is_completed IN (0, 1)),
+    CHECK (end_time > start_time),
+    FOREIGN KEY (lecture_id) REFERENCES lectures(id)
+);
+
+CREATE INDEX IF NOT EXISTS idx_lectures_subject
+ON lectures(subject_id);
+
+CREATE INDEX IF NOT EXISTS idx_exams_subject
+ON exams(subject_id);
+
+CREATE INDEX IF NOT EXISTS idx_exams_date
+ON exams(exam_date);
+
+CREATE INDEX IF NOT EXISTS idx_sessions_lecture
+ON study_sessions(lecture_id);

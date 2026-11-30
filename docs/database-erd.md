@@ -7,13 +7,14 @@ The Smart Study Planner uses SQLite as its database engine
 to store and manage academic information, student availability,
 and personalized study schedules.
 
-The database consists of five main tables:
+The database consists of six main tables:
 
 - Subjects
 - Lectures
 - Exams
 - Availability
 - Study Sessions
+- Weekly Availability
 
 ## 2. Entity Relationship Diagram (ERD)
 
@@ -73,6 +74,13 @@ erDiagram
         TEXT end_time
     }
 
+    WEEKLY_AVAILABILITY {
+        INTEGER id PK
+        TEXT day
+        TEXT start_time
+        TEXT end_time
+    }
+
     STUDY_SESSIONS {
         INTEGER id PK
         INTEGER lecture_id FK
@@ -92,6 +100,7 @@ erDiagram
 | exams | Stores exam titles and academic deadlines. |
 | availability | Stores available study time slots. |
 | study_sessions | Stores scheduled study sessions and completion status. |
+| weekly_availability | Stores recurring weekly study availability by weekday and time range. |
 
 ## 4. Database Relationships
 
@@ -110,9 +119,16 @@ erDiagram
 - Each exam belongs to exactly one subject.
 - Each study session belongs to exactly one lecture.
 
-The availability table is independent because it does not
-contain any foreign keys. It provides available time slots
-for the scheduling algorithm.
+The availability and weekly_availability tables are
+independent because they do not contain any foreign keys.
+
+The availability table stores date-specific study time slots.
+
+The weekly_availability table stores recurring weekday-based
+time slots used by the scheduling algorithm.
+
+The current implementation uses a shared single-user database
+without user accounts or user-specific data isolation.
 
 ## 5. Database Constraints
 
@@ -126,10 +142,15 @@ data consistency and integrity:
 - Lecture duration must be greater than zero.
 - Completion status must be either 0 or 1.
 - End time must be greater than start time.
+- Weekly availability days must be valid weekday names.
 
-Dates use the YYYY-MM-DD format.
+Dates are expected to use the YYYY-MM-DD format.
 
-Times use the HH:MM format.
+Times are expected to use the HH:MM format.
+
+Calendar date and clock time validity require application-level
+validation. The current database schema does not fully enforce
+these formats.
 
 ## 6. Database Indexes
 
@@ -177,20 +198,33 @@ All initial automated database unit tests passed successfully.
 | Database Engine | SQLite |
 | Programming Language | Python |
 | Web Framework | Flask |
-| Total Tables | 5 |
+| Total Tables | 6 |
 | Foreign Key Relationships | 3 |
 | Database Indexes | 4 |
-| Developer | Hamza Ahmed |
-| Development Branch | feature/database |
+| Original Database Developer | Hamza Ahmed |
+| Weekly Availability Contributor | Nour Bahaa |
+| Database Branch | feature/database-schema |
+| ERD Branch | feature/database-erd |
+| Weekly Availability Branch | feature/study-availability |
 | Related Issue | #8 |
 | Milestone | Phase 1 |
 
 ## 10. Related Commits
 
-- 90a44c0 — Add Git ignore configuration.
-- af5b5a1 — Implement SQLite database schema and connection.
-- 2204ab7 — Implement database CRUD operations.
-- 3725fdb — Add 10 automated database unit tests.
+- fcbcc73 - Add Git ignore configuration.
+- 3c35a19 - Implement SQLite database schema and connection.
+- a80f95f - Implement database CRUD operations.
+- 03a923b - Add 10 automated database unit tests.
+- 93fd28e - Add database ER diagram and documentation.
+- 5b67776 - Implement weekly study availability and schedule integration.
+
+### Related Pull Requests
+
+- PR #22 - SQLite Database.
+- PR #23 - Entity Relationship Diagram.
+- PR #26 - Lecture Management.
+- PR #29 - Exam Management.
+- PR #33 - Weekly Study Availability.
 
 ## 11. Implementation Status
 
@@ -203,7 +237,9 @@ All initial automated database unit tests passed successfully.
 - [x] CRUD operations
 - [x] Automated database testing
 - [x] Entity Relationship Diagram
-- [ ] Flask integration
+- [x] Flask integration
 - [ ] Code review
 - [x] Database merged into main (PR #22)
-- [ ] ER diagram merged into main
+- [x] ER diagram merged into main (PR #23)
+- [x] Weekly availability integrated (PR #33)
+- [x] ERD documentation synchronized with six-table schema

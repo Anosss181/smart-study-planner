@@ -6,6 +6,7 @@ from routes.lectures import lectures_bp
 from routes.schedule import schedule_bp
 from routes.study_data import study_data_bp
 from database.db import init_db
+from routes.exams import exams_bp
 
 app = Flask(__name__)
 
@@ -15,6 +16,7 @@ app.register_blueprint(courses_bp)
 app.register_blueprint(lectures_bp)
 app.register_blueprint(schedule_bp)
 app.register_blueprint(study_data_bp)
+app.register_blueprint(exams_bp)
 
 
 @app.route("/")

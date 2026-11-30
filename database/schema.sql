@@ -54,3 +54,23 @@ ON exams(exam_date);
 
 CREATE INDEX IF NOT EXISTS idx_sessions_lecture
 ON study_sessions(lecture_id);
+CREATE TABLE IF NOT EXISTS weekly_availability (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    day TEXT NOT NULL,
+    start_time TEXT NOT NULL,
+    end_time TEXT NOT NULL,
+
+    CHECK (
+        day IN (
+            'Sunday',
+            'Monday',
+            'Tuesday',
+            'Wednesday',
+            'Thursday',
+            'Friday',
+            'Saturday'
+        )
+    ),
+
+    CHECK (end_time > start_time)
+);

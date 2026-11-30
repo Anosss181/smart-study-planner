@@ -10,8 +10,10 @@ def generate_schedule(
     exams,
     availability,
     existing_sessions,
-    session_minutes=SESSION_MINUTES
+    session_minutes=SESSION_MINUTES,
+    current_datetime=None,
 ):
+    
     """
     Generate study sessions based on:
     - Lecture duration
@@ -19,7 +21,8 @@ def generate_schedule(
     - Available study time
     - Existing study sessions
     """
-
+    if current_datetime is None:
+        current_datetime = datetime.now()
     if session_minutes <= 0:
         raise ValueError("Session duration must be positive.")
 
@@ -60,13 +63,33 @@ def generate_schedule(
 
     for item in availability:
         study_date = date.fromisoformat(item["study_date"])
-
+        if study_date < current_datetime.date():
+            continue
         start = datetime.strptime(
             item["start_time"], "%H:%M"
         )
         end = datetime.strptime(
             item["end_time"], "%H:%M"
         )
+
+        
+
+        if study_date == current_datetime.date():
+            cutoff = current_datetime.replace(
+                second=0,
+                microsecond=0
+            )
+
+            if current_datetime.second or current_datetime.microsecond:
+                cutoff += timedelta(minutes=1)
+
+            cutoff = cutoff.replace(
+                year=1900,
+                month=1,
+                day=1
+            )
+
+            start = max(start, cutoff)
 
         if end <= start:
             continue
@@ -76,9 +99,8 @@ def generate_schedule(
             "start": start,
             "end": end
         })
-
     slots.sort(key=lambda slot: (slot["date"], slot["start"]))
-        # Merge overlapping availability slots
+    # Merge overlapping availability slots
     merged_slots = []
 
     for slot in slots:

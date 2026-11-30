@@ -1,0 +1,165 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Study Availability</title>
+
+    <style>
+        body {
+            font-family: Arial, sans-serif;
+            background: #f4f2fa;
+            padding: 30px;
+        }
+
+        .container {
+            max-width: 650px;
+            margin: auto;
+            background: white;
+            padding: 25px;
+            border-radius: 15px;
+        }
+
+        h1 {
+            color: #6545a5;
+        }
+
+        .day {
+            display: flex;
+            align-items: center;
+            gap: 15px;
+            padding: 12px;
+            border-bottom: 1px solid #eee;
+        }
+
+        input[type="time"] {
+            padding: 7px;
+        }
+
+        button {
+            background: #6545a5;
+            color: white;
+            padding: 12px 25px;
+            border: none;
+            border-radius: 8px;
+            cursor: pointer;
+            margin-top: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<div class="container">
+
+    <h1>Study Availability</h1>
+    <p>Select the days and hours you are available to study.</p>
+
+    <form id="availabilityForm"
+          method="POST"
+          action="{{ url_for('study_data.create_weekly_availability') }}">
+
+        <div id="days"></div>
+
+        <button type="submit">Save Availability</button>
+
+    </form>
+
+    <p id="result"></p>
+
+</div>
+
+<script>
+
+const weekDays = [
+    "Sunday", "Monday", "Tuesday",
+    "Wednesday", "Thursday", "Friday", "Saturday"
+];
+
+const daysContainer = document.getElementById("days");
+
+weekDays.forEach((day, index) => {
+    daysContainer.innerHTML += `
+        <div class="day">
+            <input type="checkbox" class="available" id="day${index}">
+            <strong>${day}</strong>
+            <input type="time" class="start">
+            <input type="time" class="end">
+        </div>
+    `;
+});
+
+document.getElementById("availabilityForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const rows = document.querySelectorAll(".day");
+    const formData = new FormData();
+
+    let error = false;
+    let selectedDays = 0;
+
+    rows.forEach((row, index) => {
+
+        const checkbox = row.querySelector(".available");
+    
+
+        if (checkbox.checked) {
+
+            const start = row.querySelector(".start").value;
+            const end = row.querySelector(".end").value;
+
+            if (!start || !end || start >= end) {
+                error = true;
+                return;
+            }
+
+            formData.append("day", weekDays[index]);
+            formData.append("start_time", start);
+            formData.append("end_time", end);
+
+            selectedDays++;
+        }
+    });
+
+    const result = document.getElementById("result");
+
+    if (error || selectedDays === 0) {
+        result.textContent =
+            "Please select valid days and times.";
+        return;
+    }
+
+    try {
+
+        const response = await fetch(
+            "{{ url_for('study_data.create_weekly_availability') }}",
+            {
+                method: "POST",
+                body: formData
+            }
+        );
+
+        if (response.ok) {
+            result.textContent =
+                "Availability saved successfully!";
+        } else {
+            result.textContent =
+                "Error saving availability.";
+        }
+
+    } catch (error) {
+
+        result.textContent =
+            "Could not connect to the server.";
+
+    }
+
+});
+
+</script>
+
+</body>
+</html>

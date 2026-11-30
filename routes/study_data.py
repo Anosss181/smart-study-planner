@@ -1,6 +1,4 @@
-
-from flask import Blueprint, render_template, request, redirect, url_for
-
+from flask import Blueprint, render_template, request, redirect, url_for, jsonify
 from database.operations import (
     get_subjects,
     get_lectures,
@@ -8,10 +6,18 @@ from database.operations import (
     get_exams,
     add_exam,
     get_availability,
-    add_availability
+    add_availability,
+    replace_weekly_availability,
+    get_weekly_availability
 )
 
 study_data_bp = Blueprint("study_data", __name__)
+
+
+@study_data_bp.route("/availability", methods=["GET"])
+def weekly_availability_page():
+    return render_template("availability.html")
+
 
 
 def show_study_data(error=None):
@@ -77,3 +83,34 @@ def create_availability():
     add_availability(study_date, start_time, end_time)
 
     return redirect(url_for("study_data.study_data"))
+
+
+@study_data_bp.route("/weekly-availability/add", methods=["POST"])
+def create_weekly_availability():
+    days = request.form.getlist("day")
+    starts = request.form.getlist("start_time")
+    ends = request.form.getlist("end_time")
+
+    if not days or len(days) != len(starts) or len(days) != len(ends):
+        return jsonify({"error": "Please select valid days and times."}), 400
+
+    valid_days = {
+        "Sunday", "Monday", "Tuesday", "Wednesday",
+        "Thursday", "Friday", "Saturday"
+    }
+
+    availability_list = []
+
+    for day, start, end in zip(days, starts, ends):
+        if day not in valid_days or not start or not end or start >= end:
+            return jsonify({"error": "Please enter valid days and times."}), 400
+
+        availability_list.append({
+            "day": day,
+            "start_time": start,
+            "end_time": end
+        })
+
+    replace_weekly_availability(availability_list)
+
+    return jsonify({"message": "Availability saved successfully!"}), 200

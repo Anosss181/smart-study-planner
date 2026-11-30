@@ -12,95 +12,95 @@ This flowchart illustrates how the Smart Study Planner generates study sessions 
 
 flowchart TD
 
-&#x20;   A(\[Start]) --> B{Is session duration positive?}
+    A([Start]) --> B{Is session duration positive?}
 
 
 
-&#x20;   B -- No --> C\[Raise ValueError]
+    B -- No --> C[Raise ValueError]
 
-&#x20;   C --> Z(\[End])
-
-
-
-&#x20;   B -- Yes --> D\[Find nearest exam date for each subject]
-
-&#x20;   D --> E\[Calculate already scheduled minutes for each lecture]
-
-&#x20;   E --> F\[Prepare available time slots]
-
-&#x20;   F --> G\[Remove invalid time slots]
-
-&#x20;   G --> H\[Sort and merge overlapping availability slots]
-
-&#x20;   H --> I\[Remove time occupied by existing sessions]
-
-&#x20;   I --> J\[Filter out completed lectures]
-
-&#x20;   J --> K\[Sort pending lectures by nearest exam date]
+    C --> Z([End])
 
 
 
-&#x20;   K --> L{More pending lectures?}
+    B -- Yes --> D[Find nearest exam date for each subject]
 
-&#x20;   L -- No --> Y\[Return generated sessions and unscheduled time]
+    D --> E[Calculate already scheduled minutes for each lecture]
 
-&#x20;   Y --> Z
+    E --> F[Prepare available time slots]
 
+    F --> G[Remove invalid time slots]
 
+    G --> H[Sort and merge overlapping availability slots]
 
-&#x20;   L -- Yes --> M\[Calculate remaining duration for lecture]
+    H --> I[Remove time occupied by existing sessions]
 
-&#x20;   M --> N{Is remaining duration greater than zero?}
+    I --> J[Filter out completed lectures]
 
-
-
-&#x20;   N -- No --> L
-
-&#x20;   N -- Yes --> O\[Get lecture exam deadline]
+    J --> K[Sort pending lectures by nearest exam date]
 
 
 
-&#x20;   O --> P{More free time slots?}
+    K --> L{More pending lectures?}
 
-&#x20;   P -- No --> X{Is remaining time greater than zero?}
+    L -- No --> Y[Return generated sessions and unscheduled time]
 
-&#x20;   P -- Yes --> Q\[Check slot date against exam deadline]
-
-
-
-&#x20;   Q -- Slot date on or after deadline --> P
-
-&#x20;   Q -- Slot date before deadline --> R\[Calculate available minutes in slot]
+    Y --> Z
 
 
 
-&#x20;   R --> S{Is available time greater than zero?}
+    L -- Yes --> M[Calculate remaining duration for lecture]
 
-&#x20;   S -- No --> P
-
-&#x20;   S -- Yes --> T\[Calculate session duration using the minimum of session limit, remaining lecture time, and available time]
+    M --> N{Is remaining duration greater than zero?}
 
 
 
-&#x20;   T --> U\[Create study session]
+    N -- No --> L
 
-&#x20;   U --> V\[Update slot start time and remaining lecture duration]
-
-&#x20;   V --> W{Is remaining duration greater than zero?}
+    N -- Yes --> O[Get lecture exam deadline]
 
 
 
-&#x20;   W -- Yes --> R
+    O --> P{More free time slots?}
 
-&#x20;   W -- No --> P
+    P -- No --> X{Is remaining time greater than zero?}
+
+    P -- Yes --> Q[Check slot date against exam deadline]
 
 
 
-&#x20;   X -- Yes --> AA\[Add remaining minutes to unscheduled list]
+    Q -- Slot date on or after deadline --> P
 
-&#x20;   X -- No --> L
+    Q -- Slot date before deadline --> R[Calculate available minutes in slot]
 
-&#x20;   AA --> L
+
+
+    R --> S{Is available time greater than zero?}
+
+    S -- No --> P
+
+    S -- Yes --> T[Calculate session duration using the minimum of session limit, remaining lecture time, and available time]
+
+
+
+    T --> U[Create study session]
+
+    U --> V[Update slot start time and remaining lecture duration]
+
+    V --> W{Is remaining duration greater than zero?}
+
+
+
+    W -- Yes --> R
+
+    W -- No --> P
+
+
+
+    X -- Yes --> AA[Add remaining minutes to unscheduled list]
+
+    X -- No --> L
+
+    AA --> L
 
 ```
 

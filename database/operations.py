@@ -1,4 +1,3 @@
-
 from contextlib import closing
 from database.db import get_connection
 
@@ -105,7 +104,6 @@ def delete_lecture(lecture_id):
         "DELETE FROM lectures WHERE id = ?",
         (lecture_id,)
     )
-
 
 
 # =========================

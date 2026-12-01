@@ -7,34 +7,68 @@
     <title>Study Availability</title>
 
     <style>
+        * {
+            box-sizing: border-box;
+        }
+
         body {
             font-family: Arial, sans-serif;
             background: #f4f2fa;
-            padding: 30px;
+            margin: 0;
+            padding: 30px 15px;
+            color: #333;
         }
 
         .container {
-            max-width: 650px;
+            max-width: 750px;
             margin: auto;
             background: white;
-            padding: 25px;
+            padding: 30px;
             border-radius: 15px;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.08);
         }
 
         h1 {
             color: #6545a5;
+            margin-bottom: 10px;
+        }
+
+        .description {
+            color: #666;
+            margin-bottom: 25px;
         }
 
         .day {
-            display: flex;
+            display: grid;
+            grid-template-columns: 25px 100px 1fr 1fr;
             align-items: center;
-            gap: 15px;
-            padding: 12px;
+            gap: 12px;
+            padding: 15px 5px;
             border-bottom: 1px solid #eee;
         }
 
+        .day strong {
+            color: #444;
+        }
+
+        input[type="checkbox"] {
+            width: 18px;
+            height: 18px;
+            cursor: pointer;
+            accent-color: #6545a5;
+        }
+
         input[type="time"] {
-            padding: 7px;
+            width: 100%;
+            padding: 9px;
+            border: 1px solid #ddd;
+            border-radius: 7px;
+            font-size: 14px;
+        }
+
+        input[type="time"]:disabled {
+            background: #f2f2f2;
+            cursor: not-allowed;
         }
 
         button {
@@ -44,7 +78,34 @@
             border: none;
             border-radius: 8px;
             cursor: pointer;
+            margin-top: 25px;
+            font-size: 15px;
+        }
+
+        button:hover {
+            background: #51358a;
+        }
+
+        #result {
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        .back-link {
+            display: inline-block;
             margin-top: 20px;
+            color: #6545a5;
+            text-decoration: none;
+        }
+
+        @media (max-width: 550px) {
+            .day {
+                grid-template-columns: 22px 1fr 1fr;
+            }
+
+            .day strong {
+                grid-column: 2 / 4;
+            }
         }
     </style>
 </head>
@@ -54,7 +115,11 @@
 <div class="container">
 
     <h1>Study Availability</h1>
-    <p>Select the days and hours you are available to study.</p>
+
+    <p class="description">
+        Select the days and hours you are available to study.
+        Your saved availability will appear whenever you revisit this page.
+    </p>
 
     <form id="availabilityForm"
           method="POST"
@@ -68,6 +133,8 @@
 
     <p id="result"></p>
 
+    <a class="back-link" href="/">Back to Home</a>
+
 </div>
 
 <script>
@@ -77,17 +144,57 @@ const weekDays = [
     "Wednesday", "Thursday", "Friday", "Saturday"
 ];
 
+// Get the availability already saved in the database
+const savedAvailability = {{ weekly_availability | tojson }};
+
 const daysContainer = document.getElementById("days");
 
 weekDays.forEach((day, index) => {
-    daysContainer.innerHTML += `
-        <div class="day">
-            <input type="checkbox" class="available" id="day${index}">
-            <strong>${day}</strong>
-            <input type="time" class="start">
-            <input type="time" class="end">
-        </div>
+
+    const savedDay = savedAvailability.find(item => item.day === day);
+
+    const isChecked = savedDay !== undefined;
+
+    const startTime = savedDay ? savedDay.start_time : "";
+    const endTime = savedDay ? savedDay.end_time : "";
+
+    const row = document.createElement("div");
+    row.className = "day";
+
+    row.innerHTML = `
+        <input type="checkbox"
+               class="available"
+               id="day${index}"
+               ${isChecked ? "checked" : ""}>
+
+        <strong>${day}</strong>
+
+        <input type="time"
+               class="start"
+               value="${startTime}"
+               ${isChecked ? "" : "disabled"}>
+
+        <input type="time"
+               class="end"
+               value="${endTime}"
+               ${isChecked ? "" : "disabled"}>
     `;
+
+    const checkbox = row.querySelector(".available");
+    const startInput = row.querySelector(".start");
+    const endInput = row.querySelector(".end");
+
+    checkbox.addEventListener("change", function() {
+        startInput.disabled = !this.checked;
+        endInput.disabled = !this.checked;
+
+        if (!this.checked) {
+            startInput.value = "";
+            endInput.value = "";
+        }
+    });
+
+    daysContainer.appendChild(row);
 });
 
 document.getElementById("availabilityForm")
@@ -98,13 +205,12 @@ document.getElementById("availabilityForm")
     const rows = document.querySelectorAll(".day");
     const formData = new FormData();
 
-    let error = false;
     let selectedDays = 0;
+    let error = false;
 
     rows.forEach((row, index) => {
 
         const checkbox = row.querySelector(".available");
-    
 
         if (checkbox.checked) {
 
@@ -127,8 +233,9 @@ document.getElementById("availabilityForm")
     const result = document.getElementById("result");
 
     if (error || selectedDays === 0) {
+        result.style.color = "red";
         result.textContent =
-            "Please select valid days and times.";
+            "Please select at least one day and enter valid times.";
         return;
     }
 
@@ -142,18 +249,21 @@ document.getElementById("availabilityForm")
             }
         );
 
+        const data = await response.json();
+
         if (response.ok) {
-            result.textContent =
-                "Availability saved successfully!";
+            result.style.color = "green";
+            result.textContent = data.message;
+
         } else {
-            result.textContent =
-                "Error saving availability.";
+            result.style.color = "red";
+            result.textContent = data.error || "Error saving availability.";
         }
 
     } catch (error) {
 
-        result.textContent =
-            "Could not connect to the server.";
+        result.style.color = "red";
+        result.textContent = "Could not connect to the server.";
 
     }
 

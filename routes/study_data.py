@@ -10,6 +10,7 @@ from database.operations import (
     get_availability,
     add_availability
 )
+from tests.test_lectures import subject_id
 
 study_data_bp = Blueprint("study_data", __name__)
 
@@ -33,10 +34,14 @@ def study_data():
 @study_data_bp.route("/lectures/add", methods=["POST"])
 def create_lecture():
     try:
-        subject_id = int(request.form.get("subject_id"))
+        subject_id = int(request.form.get("subject_id", ""))
         title = request.form.get("title", "").strip()
-        duration = int(request.form.get("duration"))
+        duration = int(request.form.get("duration", ""))
 
+        if subject_id <= 0:
+            raise ValueError
+        if not any(subject["id"] == subject_id for subject in get_subjects()):
+            return show_study_data("Subject not found."), 400
         if not title or duration <= 0:
             return show_study_data("Enter a valid lecture title and duration."), 400
 

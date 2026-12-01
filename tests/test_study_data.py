@@ -4,7 +4,7 @@ import pytest
 from flask import Flask
 
 import database.db as db
-from database.operations import add_subject, get_exams
+from database.operations import add_subject, get_exams, get_lectures
 from routes.study_data import study_data_bp
 from routes.schedule import schedule_bp
 
@@ -66,3 +66,20 @@ def test_invalid_subject_id_not_saved(client):
 
     assert response.status_code == 400
     assert get_exams() == []
+@pytest.mark.parametrize("invalid_subject_id", [
+    "abc",
+    "0",
+    "-1",
+    "9999"
+])
+def test_invalid_lecture_subject_id_not_saved(
+    client, invalid_subject_id
+):
+    response = client.post("/lectures/add", data={
+        "subject_id": invalid_subject_id,
+        "title": "Introduction to Python",
+        "duration": "60"
+    })
+
+    assert response.status_code == 400
+    assert get_lectures() == []

@@ -1,7 +1,7 @@
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
-from flask import Blueprint, render_template, request 
+from flask import Blueprint, render_template, request
 
 from database.operations import (
     get_lectures,
@@ -19,11 +19,12 @@ schedule_bp = Blueprint("schedule", __name__)
 
 
 def prepare_availability(exams):
-    availability = get_availability()
+    now = datetime.now()
+    today = now.date()
+
     weekly_rules = get_weekly_availability()
 
-    today = date.today()
-
+    # Determine the scheduling period
     if exams:
         last_exam = max(
             date.fromisoformat(exam["exam_date"])
@@ -33,6 +34,52 @@ def prepare_availability(exams):
     else:
         end_date = today + timedelta(days=30)
 
+    availability = []
+
+    # Add valid date-specific availability
+    for item in get_availability():
+
+        try:
+            study_date = date.fromisoformat(item["study_date"])
+
+            start_time = datetime.strptime(
+                item["start_time"], "%H:%M"
+            ).time()
+
+            end_time = datetime.strptime(
+                item["end_time"], "%H:%M"
+            ).time()
+
+        except (ValueError, TypeError):
+            continue
+
+        # Ignore dates outside the scheduling period
+        if study_date < today or study_date > end_date:
+            continue
+
+        # Ignore invalid time ranges
+        if end_time <= start_time:
+            continue
+
+        # Adjust today's start time if it has already passed
+        if study_date == today:
+
+            if end_time <= now.time():
+                continue
+
+            if start_time < now.time():
+                start_time = now.time().replace(
+                    second=0,
+                    microsecond=0
+                )
+
+        availability.append({
+            "study_date": study_date.isoformat(),
+            "start_time": start_time.strftime("%H:%M"),
+            "end_time": end_time.strftime("%H:%M")
+        })
+
+    # Add weekly availability as actual dates
     current_day = today
 
     while current_day <= end_date:
@@ -40,12 +87,42 @@ def prepare_availability(exams):
         day_name = current_day.strftime("%A")
 
         for rule in weekly_rules:
-            if rule["day"] == day_name:
-                availability.append({
-                    "study_date": current_day.isoformat(),
-                    "start_time": rule["start_time"],
-                    "end_time": rule["end_time"]
-                })
+
+            if rule["day"] != day_name:
+                continue
+
+            try:
+                start_time = datetime.strptime(
+                    rule["start_time"], "%H:%M"
+                ).time()
+
+                end_time = datetime.strptime(
+                    rule["end_time"], "%H:%M"
+                ).time()
+
+            except (ValueError, TypeError):
+                continue
+
+            if end_time <= start_time:
+                continue
+
+            # Skip time slots that have already passed today
+            if current_day == today:
+
+                if end_time <= now.time():
+                    continue
+
+                if start_time < now.time():
+                    start_time = now.time().replace(
+                        second=0,
+                        microsecond=0
+                    )
+
+            availability.append({
+                "study_date": current_day.isoformat(),
+                "start_time": start_time.strftime("%H:%M"),
+                "end_time": end_time.strftime("%H:%M")
+            })
 
         current_day += timedelta(days=1)
 

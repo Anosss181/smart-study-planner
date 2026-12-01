@@ -4,7 +4,12 @@ import pytest
 from flask import Flask
 
 import database.db as db
-from database.operations import add_subject, get_exams, get_lectures
+from database.operations import (
+    add_subject,
+    get_exams,
+    get_lectures,
+    get_availability
+)
 from routes.study_data import study_data_bp
 from routes.schedule import schedule_bp
 
@@ -83,3 +88,23 @@ def test_invalid_lecture_subject_id_not_saved(
 
     assert response.status_code == 400
     assert get_lectures() == []
+
+
+@pytest.mark.parametrize("invalid_date", [
+    "2027-02-30",
+    "2027-13-01",
+    "15/01/2027",
+    "invalid-date",
+    "20270115"
+])
+def test_invalid_availability_date_not_saved(
+    client, invalid_date
+):
+    response = client.post("/availability/add", data={
+        "study_date": invalid_date,
+        "start_time": "09:00",
+        "end_time": "10:00"
+    })
+
+    assert response.status_code == 400
+    assert get_availability() == []

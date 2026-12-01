@@ -10,7 +10,7 @@ from database.operations import (
     get_availability,
     add_availability
 )
-from tests.test_lectures import subject_id
+
 
 study_data_bp = Blueprint("study_data", __name__)
 
@@ -89,6 +89,14 @@ def create_availability():
 
     if not study_date or not start_time or not end_time:
         return show_study_data("All availability fields are required."), 400
+    try:
+        parsed_date = date.fromisoformat(study_date)
+
+        if parsed_date.isoformat() != study_date:
+            raise ValueError
+
+    except ValueError:
+        return show_study_data("Invalid availability date."), 400
 
     if end_time <= start_time:
         return show_study_data("End time must be after start time."), 400

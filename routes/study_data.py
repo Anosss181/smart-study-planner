@@ -92,7 +92,16 @@ def create_exam():
 
     try:
         subject_id = int(subject_id)
-        datetime.strptime(exam_date, "%Y-%m-%d")
+
+        parsed_date = datetime.strptime(
+            exam_date, "%Y-%m-%d"
+        )
+
+        if parsed_date.strftime("%Y-%m-%d") != exam_date:
+            raise ValueError("Invalid date format")
+
+        exam_date = parsed_date.strftime("%Y-%m-%d")
+
     except ValueError:
         return show_study_data(
             "Invalid exam information."
@@ -119,9 +128,26 @@ def create_availability():
         ), 400
 
     try:
-        datetime.strptime(study_date, "%Y-%m-%d")
+        parsed_date = datetime.strptime(
+            study_date, "%Y-%m-%d"
+        )
+
         start = datetime.strptime(start_time, "%H:%M")
         end = datetime.strptime(end_time, "%H:%M")
+
+        if parsed_date.strftime("%Y-%m-%d") != study_date:
+            raise ValueError("Invalid date format")
+
+        if (
+            start.strftime("%H:%M") != start_time
+            or end.strftime("%H:%M") != end_time
+        ):
+            raise ValueError("Invalid time format")
+
+        study_date = parsed_date.strftime("%Y-%m-%d")
+        start_time = start.strftime("%H:%M")
+        end_time = end.strftime("%H:%M")
+
     except ValueError:
         return show_study_data(
             "Please enter valid date and time values."

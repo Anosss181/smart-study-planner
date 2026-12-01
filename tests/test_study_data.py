@@ -1,0 +1,68 @@
+
+import pytest
+
+from flask import Flask
+
+import database.db as db
+from database.operations import add_subject, get_exams
+from routes.study_data import study_data_bp
+from routes.schedule import schedule_bp
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        db, "DB_PATH", tmp_path / "test_study_data.db"
+    )
+
+    db.init_db()
+
+    app = Flask(
+        __name__,
+        template_folder="../templates"
+    )
+    app.config["TESTING"] = True
+    app.register_blueprint(study_data_bp)
+    app.register_blueprint(schedule_bp)
+
+    with app.test_client() as client:
+        yield client
+
+
+@pytest.fixture
+def subject_id():
+    return add_subject(
+        "Software Engineering", "CSCI313"
+    )
+
+
+@pytest.mark.parametrize("exam_date", [
+    "2027-02-30",
+    "2027-13-01",
+    "15/01/2027",
+    "invalid-date",
+    "",
+    "20270115"
+])
+def test_invalid_exam_date_not_saved(
+    client, subject_id, exam_date
+):
+    response = client.post("/exams/add", data={
+        "subject_id": str(subject_id),
+        "title": "Final Exam",
+        "exam_date": exam_date
+    })
+
+    assert response.status_code == 400
+    assert get_exams() == []
+
+
+def test_invalid_subject_id_not_saved(client):
+    response = client.post("/exams/add", data={
+        "subject_id": "abc",
+        "title": "Final Exam",
+        "exam_date": "2027-01-15"
+    })
+
+    assert response.status_code == 400
+    assert get_exams() == []

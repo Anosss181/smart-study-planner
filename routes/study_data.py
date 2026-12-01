@@ -1,6 +1,6 @@
 
 from flask import Blueprint, render_template, request, redirect, url_for
-
+from datetime import date
 from database.operations import (
     get_subjects,
     get_lectures,
@@ -50,14 +50,28 @@ def create_lecture():
 
 @study_data_bp.route("/exams/add", methods=["POST"])
 def create_exam():
-    subject_id = request.form.get("subject_id")
+    subject_id = request.form.get("subject_id", "")
     title = request.form.get("title", "").strip()
-    exam_date = request.form.get("exam_date", "")
+    exam_date = request.form.get("exam_date", "").strip()
 
     if not subject_id or not title or not exam_date:
         return show_study_data("All exam fields are required."), 400
 
-    add_exam(int(subject_id), title, exam_date)
+    try:
+        subject_id = int(subject_id)
+
+        if subject_id <= 0:
+            raise ValueError
+
+        parsed_date = date.fromisoformat(exam_date)
+
+        if parsed_date.isoformat() != exam_date:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return show_study_data("Invalid exam information or date."), 400
+
+    add_exam(subject_id, title, exam_date)
 
     return redirect(url_for("study_data.study_data"))
 

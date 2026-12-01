@@ -71,6 +71,19 @@ def test_invalid_subject_id_not_saved(client):
 
     assert response.status_code == 400
     assert get_exams() == []
+
+
+def test_missing_exam_subject_id_not_saved(client):
+    response = client.post("/exams/add", data={
+        "subject_id": "",
+        "title": "Final Exam",
+        "exam_date": "2027-01-15"
+    })
+
+    assert response.status_code == 400
+    assert get_exams() == []
+
+
 @pytest.mark.parametrize("invalid_subject_id", [
     "abc",
     "0",
@@ -88,7 +101,6 @@ def test_invalid_lecture_subject_id_not_saved(
 
     assert response.status_code == 400
     assert get_lectures() == []
-
 
 @pytest.mark.parametrize("invalid_date", [
     "2027-02-30",
@@ -108,7 +120,6 @@ def test_invalid_availability_date_not_saved(
 
     assert response.status_code == 400
     assert get_availability() == []
-
 @pytest.mark.parametrize("start_time, end_time", [
     ("25:00", "26:00"),
     ("09:75", "10:00"),

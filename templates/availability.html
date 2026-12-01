@@ -1,60 +1,18 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Study Availability</title>
+{% extends "base.html" %}
 
-    <style>
-        body {
-            font-family: Arial, sans-serif;
-            background: #f4f2fa;
-            padding: 30px;
-        }
+{% block title %}Study Availability{% endblock %}
 
-        .container {
-            max-width: 650px;
-            margin: auto;
-            background: white;
-            padding: 25px;
-            border-radius: 15px;
-        }
+{% block content %}
 
-        h1 {
-            color: #6545a5;
-        }
-
-        .day {
-            display: flex;
-            align-items: center;
-            gap: 15px;
-            padding: 12px;
-            border-bottom: 1px solid #eee;
-        }
-
-        input[type="time"] {
-            padding: 7px;
-        }
-
-        button {
-            background: #6545a5;
-            color: white;
-            padding: 12px 25px;
-            border: none;
-            border-radius: 8px;
-            cursor: pointer;
-            margin-top: 20px;
-        }
-    </style>
-</head>
-
-<body>
-
-<div class="container">
-
+<div class="page-header">
     <h1>Study Availability</h1>
     <p>Select the days and hours you are available to study.</p>
+</div>
+
+<div class="availability-panel">
+
+    <h3>Weekly Availability</h3>
 
     <form id="availabilityForm"
           method="POST"
@@ -62,16 +20,17 @@
 
         <div id="days"></div>
 
-        <button type="submit">Save Availability</button>
+        <button type="submit" class="btn btn-primary mt-3">
+            Save Availability
+        </button>
 
     </form>
 
-    <p id="result"></p>
+    <p id="result" class="mt-3"></p>
 
 </div>
 
 <script>
-
 const weekDays = [
     "Sunday", "Monday", "Tuesday",
     "Wednesday", "Thursday", "Friday", "Saturday"
@@ -81,7 +40,7 @@ const daysContainer = document.getElementById("days");
 
 weekDays.forEach((day, index) => {
     daysContainer.innerHTML += `
-        <div class="day">
+        <div class="availability-day">
             <input type="checkbox" class="available" id="day${index}">
             <strong>${day}</strong>
             <input type="time" class="start">
@@ -95,19 +54,16 @@ document.getElementById("availabilityForm")
 
     event.preventDefault();
 
-    const rows = document.querySelectorAll(".day");
+    const rows = document.querySelectorAll(".availability-day");
     const formData = new FormData();
 
     let error = false;
     let selectedDays = 0;
 
     rows.forEach((row, index) => {
-
         const checkbox = row.querySelector(".available");
-    
 
         if (checkbox.checked) {
-
             const start = row.querySelector(".start").value;
             const end = row.querySelector(".end").value;
 
@@ -127,13 +83,12 @@ document.getElementById("availabilityForm")
     const result = document.getElementById("result");
 
     if (error || selectedDays === 0) {
-        result.textContent =
-            "Please select valid days and times.";
+        result.textContent = "Please select valid days and times.";
+        result.className = "mt-3 text-danger";
         return;
     }
 
     try {
-
         const response = await fetch(
             "{{ url_for('study_data.create_weekly_availability') }}",
             {
@@ -143,23 +98,18 @@ document.getElementById("availabilityForm")
         );
 
         if (response.ok) {
-            result.textContent =
-                "Availability saved successfully!";
+            result.textContent = "Availability saved successfully!";
+            result.className = "mt-3 text-success";
         } else {
-            result.textContent =
-                "Error saving availability.";
+            result.textContent = "Error saving availability.";
+            result.className = "mt-3 text-danger";
         }
 
     } catch (error) {
-
-        result.textContent =
-            "Could not connect to the server.";
-
+        result.textContent = "Could not connect to the server.";
+        result.className = "mt-3 text-danger";
     }
-
 });
-
 </script>
 
-</body>
-</html>
+{% endblock %}

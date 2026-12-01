@@ -108,3 +108,24 @@ def test_invalid_availability_date_not_saved(
 
     assert response.status_code == 400
     assert get_availability() == []
+
+@pytest.mark.parametrize("start_time, end_time", [
+    ("25:00", "26:00"),
+    ("09:75", "10:00"),
+    ("abc", "10:00"),
+    ("09:00", "24:00"),
+    ("9:00", "10:00"),
+    ("10:00", "09:00"),
+    ("10:00", "10:00")
+])
+def test_invalid_availability_times_not_saved(
+    client, start_time, end_time
+):
+    response = client.post("/availability/add", data={
+        "study_date": "2027-01-15",
+        "start_time": start_time,
+        "end_time": end_time
+    })
+
+    assert response.status_code == 400
+    assert get_availability() == []

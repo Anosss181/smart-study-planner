@@ -1,6 +1,6 @@
 
 from flask import Blueprint, render_template, request, redirect, url_for
-from datetime import date
+from datetime import date, datetime
 from database.operations import (
     get_subjects,
     get_lectures,
@@ -97,6 +97,19 @@ def create_availability():
 
     except ValueError:
         return show_study_data("Invalid availability date."), 400
+
+    try:
+        parsed_start = datetime.strptime(start_time, "%H:%M")
+        parsed_end = datetime.strptime(end_time, "%H:%M")
+
+        if parsed_start.strftime("%H:%M") != start_time:
+            raise ValueError
+
+        if parsed_end.strftime("%H:%M") != end_time:
+            raise ValueError
+
+    except ValueError:
+        return show_study_data("Invalid availability time."), 400
 
     if end_time <= start_time:
         return show_study_data("End time must be after start time."), 400

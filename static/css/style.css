@@ -300,3 +300,40 @@ body {
     background-color: #514b79;
     border-color: #514b79;
 }
+
+
+
+
+
+/* Add and Edit Course Forms */
+
+.course-form-panel {
+    max-width: 750px;
+}
+
+.course-form-panel h3 {
+    color: #25243a;
+    font-size: 20px;
+    margin-bottom: 25px;
+}
+
+.course-form-panel .form-label {
+    color: #25243a;
+    font-weight: 600;
+}
+
+.course-form-panel .form-control {
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+.course-form-panel .form-control:focus {
+    border-color: #6555a5;
+    box-shadow: 0 0 0 3px rgba(101, 85, 165, 0.15);
+}
+
+.course-form-panel .btn {
+    padding: 10px 22px;
+    border-radius: 8px;
+}

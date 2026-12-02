@@ -25,11 +25,17 @@ def prepare_availability(exams):
     weekly_rules = get_weekly_availability()
 
     # Determine the scheduling period
-    if exams:
-        last_exam = max(
-            date.fromisoformat(exam["exam_date"])
-            for exam in exams
-        )
+    valid_exam_dates = []
+
+    for exam in exams:
+        try:
+            exam_date = date.fromisoformat(exam["exam_date"])
+            valid_exam_dates.append(exam_date)
+        except (ValueError, TypeError):
+            continue
+
+    if valid_exam_dates:
+        last_exam = max(valid_exam_dates)
         end_date = max(today, last_exam)
     else:
         end_date = today + timedelta(days=30)

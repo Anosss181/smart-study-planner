@@ -108,6 +108,9 @@ def create_exam():
         if subject_id <= 0:
             raise ValueError
 
+        if not any(subject["id"] == subject_id for subject in get_subjects()):
+            return show_study_data("Subject not found."), 400
+
         parsed_date = date.fromisoformat(exam_date)
 
         if parsed_date.isoformat() != exam_date:

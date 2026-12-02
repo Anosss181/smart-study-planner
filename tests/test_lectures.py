@@ -187,3 +187,20 @@ def test_complete_missing_lecture(client):
 def test_delete_missing_lecture(client):
     response = client.delete("/api/lectures/99999")
     assert response.status_code == 404
+@pytest.mark.parametrize("invalid_subject_id", [
+    "abc",
+    0,
+    -1,
+    60.5,
+    True,
+    None
+])
+def test_invalid_subject_id(client, invalid_subject_id):
+    response = client.post("/api/lectures", json={
+        "subject_id": invalid_subject_id,
+        "title": "Lecture 1",
+        "duration": 60
+    })
+
+    assert response.status_code == 400
+    assert client.get("/api/lectures").get_json() == []

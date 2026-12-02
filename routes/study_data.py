@@ -1,6 +1,13 @@
 
-from flask import Blueprint, render_template, request, redirect, url_for, jsonify
-from datetime import datetime
+from flask import (
+    Blueprint,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    jsonify
+)
+from datetime import date, datetime
 
 from database.operations import (
     get_subjects,
@@ -13,6 +20,7 @@ from database.operations import (
     replace_weekly_availability,
     get_weekly_availability
 )
+
 
 study_data_bp = Blueprint("study_data", __name__)
 
@@ -56,10 +64,14 @@ def study_data():
 @study_data_bp.route("/lectures/add", methods=["POST"])
 def create_lecture():
     try:
-        subject_id = int(request.form.get("subject_id"))
+        subject_id = int(request.form.get("subject_id", ""))
         title = request.form.get("title", "").strip()
-        duration = int(request.form.get("duration"))
+        duration = int(request.form.get("duration", ""))
 
+        if subject_id <= 0:
+            raise ValueError
+        if not any(subject["id"] == subject_id for subject in get_subjects()):
+            return show_study_data("Subject not found."), 400
         if not title or duration <= 0:
             return show_study_data(
                 "Enter a valid lecture title and duration."
@@ -81,9 +93,9 @@ def create_lecture():
 
 @study_data_bp.route("/exams/add", methods=["POST"])
 def create_exam():
-    subject_id = request.form.get("subject_id")
+    subject_id = request.form.get("subject_id", "")
     title = request.form.get("title", "").strip()
-    exam_date = request.form.get("exam_date", "")
+    exam_date = request.form.get("exam_date", "").strip()
 
     if not subject_id or not title or not exam_date:
         return show_study_data(
@@ -92,17 +104,23 @@ def create_exam():
 
     try:
         subject_id = int(subject_id)
-        datetime.strptime(exam_date, "%Y-%m-%d")
-    except ValueError:
+
+        if subject_id <= 0:
+            raise ValueError
+
+        parsed_date = date.fromisoformat(exam_date)
+
+        if parsed_date.isoformat() != exam_date:
+            raise ValueError
+
+    except (ValueError, TypeError):
         return show_study_data(
-            "Invalid exam information."
+            "Invalid exam information or date."
         ), 400
 
     add_exam(subject_id, title, exam_date)
 
     return redirect(url_for("study_data.study_data"))
-
-
 # =========================
 # Date-Specific Availability
 # =========================
@@ -119,14 +137,24 @@ def create_availability():
         ), 400
 
     try:
-        datetime.strptime(study_date, "%Y-%m-%d")
+        parsed_date = date.fromisoformat(study_date)
+
+        if parsed_date.isoformat() != study_date:
+            raise ValueError
+
         start = datetime.strptime(start_time, "%H:%M")
         end = datetime.strptime(end_time, "%H:%M")
-    except ValueError:
+
+        if start.strftime("%H:%M") != start_time:
+            raise ValueError
+
+        if end.strftime("%H:%M") != end_time:
+            raise ValueError
+
+    except (ValueError, TypeError):
         return show_study_data(
             "Please enter valid date and time values."
         ), 400
-
     if end <= start:
         return show_study_data(
             "End time must be after start time."
@@ -135,8 +163,6 @@ def create_availability():
     add_availability(study_date, start_time, end_time)
 
     return redirect(url_for("study_data.study_data"))
-
-
 # =========================
 # Weekly Availability Management
 # =========================

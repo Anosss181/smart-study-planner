@@ -1,0 +1,142 @@
+
+import pytest
+
+from flask import Flask
+
+import database.db as db
+from database.operations import (
+    add_subject,
+    get_exams,
+    get_lectures,
+    get_availability
+)
+from routes.study_data import study_data_bp
+from routes.schedule import schedule_bp
+
+
+@pytest.fixture
+def client(tmp_path, monkeypatch):
+    monkeypatch.setattr(
+        db, "DB_PATH", tmp_path / "test_study_data.db"
+    )
+
+    db.init_db()
+
+    app = Flask(
+        __name__,
+        template_folder="../templates"
+    )
+    app.config["TESTING"] = True
+    app.register_blueprint(study_data_bp)
+    app.register_blueprint(schedule_bp)
+
+    with app.test_client() as client:
+        yield client
+
+
+@pytest.fixture
+def subject_id():
+    return add_subject(
+        "Software Engineering", "CSCI313"
+    )
+
+
+@pytest.mark.parametrize("exam_date", [
+    "2027-02-30",
+    "2027-13-01",
+    "15/01/2027",
+    "invalid-date",
+    "",
+    "20270115"
+])
+def test_invalid_exam_date_not_saved(
+    client, subject_id, exam_date
+):
+    response = client.post("/exams/add", data={
+        "subject_id": str(subject_id),
+        "title": "Final Exam",
+        "exam_date": exam_date
+    })
+
+    assert response.status_code == 400
+    assert get_exams() == []
+
+
+def test_invalid_subject_id_not_saved(client):
+    response = client.post("/exams/add", data={
+        "subject_id": "abc",
+        "title": "Final Exam",
+        "exam_date": "2027-01-15"
+    })
+
+    assert response.status_code == 400
+    assert get_exams() == []
+
+
+def test_missing_exam_subject_id_not_saved(client):
+    response = client.post("/exams/add", data={
+        "subject_id": "",
+        "title": "Final Exam",
+        "exam_date": "2027-01-15"
+    })
+
+    assert response.status_code == 400
+    assert get_exams() == []
+
+
+@pytest.mark.parametrize("invalid_subject_id", [
+    "abc",
+    "0",
+    "-1",
+    "9999"
+])
+def test_invalid_lecture_subject_id_not_saved(
+    client, invalid_subject_id
+):
+    response = client.post("/lectures/add", data={
+        "subject_id": invalid_subject_id,
+        "title": "Introduction to Python",
+        "duration": "60"
+    })
+
+    assert response.status_code == 400
+    assert get_lectures() == []
+
+@pytest.mark.parametrize("invalid_date", [
+    "2027-02-30",
+    "2027-13-01",
+    "15/01/2027",
+    "invalid-date",
+    "20270115"
+])
+def test_invalid_availability_date_not_saved(
+    client, invalid_date
+):
+    response = client.post("/availability/add", data={
+        "study_date": invalid_date,
+        "start_time": "09:00",
+        "end_time": "10:00"
+    })
+
+    assert response.status_code == 400
+    assert get_availability() == []
+@pytest.mark.parametrize("start_time, end_time", [
+    ("25:00", "26:00"),
+    ("09:75", "10:00"),
+    ("abc", "10:00"),
+    ("09:00", "24:00"),
+    ("9:00", "10:00"),
+    ("10:00", "09:00"),
+    ("10:00", "10:00")
+])
+def test_invalid_availability_times_not_saved(
+    client, start_time, end_time
+):
+    response = client.post("/availability/add", data={
+        "study_date": "2027-01-15",
+        "start_time": start_time,
+        "end_time": end_time
+    })
+
+    assert response.status_code == 400
+    assert get_availability() == []

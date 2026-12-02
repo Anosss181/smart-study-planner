@@ -190,6 +190,7 @@ def test_invalid_subject_id(client, invalid_id):
     })
 
     assert response.status_code == 400
+    assert client.get("/api/exams").get_json() == []
 
 
 def test_empty_exam_title(client, subject_id):

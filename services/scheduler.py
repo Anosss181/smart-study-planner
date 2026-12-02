@@ -10,8 +10,10 @@ def generate_schedule(
     exams,
     availability,
     existing_sessions,
-    session_minutes=SESSION_MINUTES
+    session_minutes=SESSION_MINUTES,
+    current_datetime=None,
 ):
+
     """
     Generate study sessions based on:
     - Lecture duration
@@ -20,15 +22,22 @@ def generate_schedule(
     - Existing study sessions
     """
 
+    if current_datetime is None:
+        current_datetime = datetime.now()
+
     if session_minutes <= 0:
         raise ValueError("Session duration must be positive.")
 
-    # Find the nearest exam date for each subject
+    # Find the nearest valid exam date for each subject
     exam_dates = {}
 
     for exam in exams:
         subject_id = exam["subject_id"]
-        exam_date = date.fromisoformat(exam["exam_date"])
+
+        try:
+            exam_date = date.fromisoformat(exam["exam_date"])
+        except (ValueError, TypeError):
+            continue
 
         if (
             subject_id not in exam_dates
@@ -59,7 +68,14 @@ def generate_schedule(
     slots = []
 
     for item in availability:
-        study_date = date.fromisoformat(item["study_date"])
+
+        try:
+            study_date = date.fromisoformat(item["study_date"])
+        except (ValueError, TypeError):
+            continue
+
+        if study_date < current_datetime.date():
+            continue
 
         start = datetime.strptime(
             item["start_time"], "%H:%M"
@@ -67,6 +83,23 @@ def generate_schedule(
         end = datetime.strptime(
             item["end_time"], "%H:%M"
         )
+
+        if study_date == current_datetime.date():
+            cutoff = current_datetime.replace(
+                second=0,
+                microsecond=0
+            )
+
+            if current_datetime.second or current_datetime.microsecond:
+                cutoff += timedelta(minutes=1)
+
+            cutoff = cutoff.replace(
+                year=1900,
+                month=1,
+                day=1
+            )
+
+            start = max(start, cutoff)
 
         if end <= start:
             continue
@@ -78,7 +111,8 @@ def generate_schedule(
         })
 
     slots.sort(key=lambda slot: (slot["date"], slot["start"]))
-        # Merge overlapping availability slots
+
+    # Merge overlapping availability slots
     merged_slots = []
 
     for slot in slots:
@@ -179,7 +213,6 @@ def generate_schedule(
             if slot["date"] >= deadline:
                 continue
 
-            # Keep creating sessions while time is available
             while remaining > 0:
                 available_minutes = int(
                     (slot["end"] - slot["start"]).total_seconds() / 60

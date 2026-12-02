@@ -1,11 +1,14 @@
 
 import unittest
+from datetime import datetime
 from services.scheduler import generate_schedule
 
 
 class TestScheduler(unittest.TestCase):
 
     def setUp(self):
+        self.current_datetime = datetime(2026, 11, 30, 8, 0)
+
         self.lectures = [
             {
                 "id": 1,
@@ -36,7 +39,8 @@ class TestScheduler(unittest.TestCase):
             self.lectures,
             self.exams,
             self.availability,
-            []
+            [],
+            current_datetime=self.current_datetime
         )
 
         self.assertEqual(len(result["sessions"]), 2)
@@ -59,7 +63,8 @@ class TestScheduler(unittest.TestCase):
             self.lectures,
             self.exams,
             self.availability,
-            existing
+            existing,
+            current_datetime=self.current_datetime
         )
 
         self.assertEqual(
@@ -70,7 +75,7 @@ class TestScheduler(unittest.TestCase):
         )
 
     def test_insufficient_study_time(self):
-        self.availability = [{
+        availability = [{
             "study_date": "2026-12-01",
             "start_time": "09:00",
             "end_time": "09:30"
@@ -79,8 +84,9 @@ class TestScheduler(unittest.TestCase):
         result = generate_schedule(
             self.lectures,
             self.exams,
-            self.availability,
-            []
+            availability,
+            [],
+            current_datetime=self.current_datetime
         )
 
         self.assertEqual(
@@ -94,12 +100,12 @@ class TestScheduler(unittest.TestCase):
             self.lectures,
             self.exams,
             self.availability,
-            []
+            [],
+            current_datetime=self.current_datetime
         )
 
         self.assertEqual(result["sessions"], [])
 
-    
     def test_prevent_overlapping_availability(self):
         lectures = [
             {
@@ -128,7 +134,8 @@ class TestScheduler(unittest.TestCase):
             lectures,
             self.exams,
             availability,
-            []
+            [],
+            current_datetime=self.current_datetime
         )
 
         sessions = sorted(
@@ -142,6 +149,77 @@ class TestScheduler(unittest.TestCase):
                 sessions[i + 1]["start_time"]
             )
 
+    def test_past_availability_is_ignored(self):
+        availability = [{
+            "study_date": "2026-11-30",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            [],
+            current_datetime=datetime(2026, 12, 1, 10, 0)
+        )
+
+        self.assertEqual(result["sessions"], [])
+        self.assertEqual(
+            result["unscheduled"][0]["remaining_minutes"], 90
+        )
+
+    def test_current_day_availability_starts_from_current_time(self):
+        availability = [{
+            "study_date": "2026-12-01",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            [],
+            current_datetime=datetime(2026, 12, 1, 10, 30)
+        )
+
+        self.assertEqual(
+            result["sessions"][0]["start_time"], "10:30"
+        )
+
+    def test_invalid_exam_date_does_not_crash_scheduler(self):
+        exams = [{
+            "subject_id": 1,
+            "exam_date": "2026-15-40"
+        }]
+
+        result = generate_schedule(
+            self.lectures,
+            exams,
+            self.availability,
+            [],
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(len(result["sessions"]), 2)
+
+    def test_invalid_availability_date_does_not_crash_scheduler(self):
+        availability = [{
+            "study_date": "2026-15-40",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            [],
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(result["sessions"], [])
 
 
 if __name__ == "__main__":

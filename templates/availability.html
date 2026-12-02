@@ -1,0 +1,169 @@
+
+{% extends "base.html" %}
+
+{% block title %}Study Availability{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <h1>Study Availability</h1>
+    <p>Select the days and hours you are available to study.</p>
+</div>
+
+<div class="availability-panel">
+
+    <h3>Weekly Availability</h3>
+
+    <form id="availabilityForm" method="POST"
+          action="{{ url_for('study_data.create_weekly_availability') }}">
+
+        <div id="days"></div>
+
+        <button type="submit" class="btn btn-primary mt-3">
+            Save Availability
+        </button>
+
+    </form>
+
+    <p id="result" class="mt-3"></p>
+
+</div>
+
+<script>
+const weekDays = [
+    "Sunday", "Monday", "Tuesday",
+    "Wednesday", "Thursday", "Friday", "Saturday"
+];
+
+// Load previously saved availability from the database
+const savedAvailability = {{ weekly_availability | tojson }};
+
+const daysContainer = document.getElementById("days");
+
+weekDays.forEach((day, index) => {
+
+    const savedDay = savedAvailability.find(item => item.day === day);
+
+    const isChecked = savedDay !== undefined;
+
+    const startTime = savedDay ? savedDay.start_time : "";
+    const endTime = savedDay ? savedDay.end_time : "";
+
+    const row = document.createElement("div");
+    row.className = "availability-day";
+
+    row.innerHTML = `
+        <input type="checkbox"
+               class="available"
+               id="day${index}"
+               ${isChecked ? "checked" : ""}>
+
+        <strong>${day}</strong>
+
+        <input type="time"
+               class="start"
+               value="${startTime}"
+               ${isChecked ? "" : "disabled"}>
+
+        <input type="time"
+               class="end"
+               value="${endTime}"
+               ${isChecked ? "" : "disabled"}>
+    `;
+
+    const checkbox = row.querySelector(".available");
+    const startInput = row.querySelector(".start");
+    const endInput = row.querySelector(".end");
+
+    checkbox.addEventListener("change", function() {
+
+        startInput.disabled = !this.checked;
+        endInput.disabled = !this.checked;
+
+        if (!this.checked) {
+            startInput.value = "";
+            endInput.value = "";
+        }
+    });
+
+    daysContainer.appendChild(row);
+});
+
+document.getElementById("availabilityForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const rows = document.querySelectorAll(".availability-day");
+    const formData = new FormData();
+
+    let selectedDays = 0;
+    let error = false;
+
+    rows.forEach((row, index) => {
+
+        const checkbox = row.querySelector(".available");
+
+        if (checkbox.checked) {
+
+            const start = row.querySelector(".start").value;
+            const end = row.querySelector(".end").value;
+
+            if (
+                !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start) ||
+                !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(end) ||
+                start >= end
+            ) {
+                error = true;
+                return;
+            }
+
+            formData.append("day", weekDays[index]);
+            formData.append("start_time", start);
+            formData.append("end_time", end);
+
+            selectedDays++;
+        }
+    });
+
+    const result = document.getElementById("result");
+
+    if (error || selectedDays === 0) {
+        result.textContent =
+            "Please select at least one day and enter valid times.";
+        result.className = "mt-3 text-danger";
+        return;
+    }
+
+    try {
+
+        const response = await fetch(
+            "{{ url_for('study_data.create_weekly_availability') }}",
+            {
+                method: "POST",
+                body: formData
+            }
+        );
+
+        const data = await response.json();
+
+        if (response.ok) {
+            result.textContent = data.message;
+            result.className = "mt-3 text-success";
+        } else {
+            result.textContent =
+                data.error || "Error saving availability.";
+            result.className = "mt-3 text-danger";
+        }
+
+    } catch (error) {
+
+        result.textContent = "Could not connect to the server.";
+        result.className = "mt-3 text-danger";
+
+    }
+
+});
+</script>
+
+{% endblock %}

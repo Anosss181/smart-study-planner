@@ -1,10 +1,13 @@
 
+from datetime import date, datetime, timedelta
+
 from flask import Blueprint, render_template, request
 
 from database.operations import (
     get_lectures,
     get_upcoming_exams,
     get_availability,
+    get_weekly_availability,
     get_study_sessions,
     add_study_session
 )
@@ -15,6 +18,117 @@ from services.scheduler import generate_schedule
 schedule_bp = Blueprint("schedule", __name__)
 
 
+def prepare_availability(exams):
+    now = datetime.now()
+    today = now.date()
+
+    weekly_rules = get_weekly_availability()
+
+    # Determine the scheduling period
+    if exams:
+        last_exam = max(
+            date.fromisoformat(exam["exam_date"])
+            for exam in exams
+        )
+        end_date = max(today, last_exam)
+    else:
+        end_date = today + timedelta(days=30)
+
+    availability = []
+
+    # Add valid date-specific availability
+    for item in get_availability():
+
+        try:
+            study_date = date.fromisoformat(item["study_date"])
+
+            start_time = datetime.strptime(
+                item["start_time"], "%H:%M"
+            ).time()
+
+            end_time = datetime.strptime(
+                item["end_time"], "%H:%M"
+            ).time()
+
+        except (ValueError, TypeError):
+            continue
+
+        # Ignore dates outside the scheduling period
+        if study_date < today or study_date > end_date:
+            continue
+
+        # Ignore invalid time ranges
+        if end_time <= start_time:
+            continue
+
+        # Adjust today's start time if it has already passed
+        if study_date == today:
+
+            if end_time <= now.time():
+                continue
+
+            if start_time < now.time():
+                start_time = now.time().replace(
+                    second=0,
+                    microsecond=0
+                )
+
+        availability.append({
+            "study_date": study_date.isoformat(),
+            "start_time": start_time.strftime("%H:%M"),
+            "end_time": end_time.strftime("%H:%M")
+        })
+
+    # Add weekly availability as actual dates
+    current_day = today
+
+    while current_day <= end_date:
+
+        day_name = current_day.strftime("%A")
+
+        for rule in weekly_rules:
+
+            if rule["day"] != day_name:
+                continue
+
+            try:
+                start_time = datetime.strptime(
+                    rule["start_time"], "%H:%M"
+                ).time()
+
+                end_time = datetime.strptime(
+                    rule["end_time"], "%H:%M"
+                ).time()
+
+            except (ValueError, TypeError):
+                continue
+
+            if end_time <= start_time:
+                continue
+
+            # Skip time slots that have already passed today
+            if current_day == today:
+
+                if end_time <= now.time():
+                    continue
+
+                if start_time < now.time():
+                    start_time = now.time().replace(
+                        second=0,
+                        microsecond=0
+                    )
+
+            availability.append({
+                "study_date": current_day.isoformat(),
+                "start_time": start_time.strftime("%H:%M"),
+                "end_time": end_time.strftime("%H:%M")
+            })
+
+        current_day += timedelta(days=1)
+
+    return availability
+
+
 @schedule_bp.route("/schedule", methods=["GET", "POST"])
 def show_schedule():
 
@@ -23,15 +137,15 @@ def show_schedule():
 
     if request.method == "POST":
 
+        exams = get_upcoming_exams()
 
         result = generate_schedule(
             lectures=get_lectures(),
-            exams=get_upcoming_exams(),
-            availability=get_availability(),
+            exams=exams,
+            availability=prepare_availability(exams),
             existing_sessions=get_study_sessions()
         )
 
-        # Save generated sessions in the database
         for session in result["sessions"]:
             add_study_session(
                 session["lecture_id"],
@@ -51,4 +165,3 @@ def show_schedule():
         unscheduled=unscheduled,
         generated_count=generated_count
     )
-

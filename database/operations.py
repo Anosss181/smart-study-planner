@@ -1,4 +1,3 @@
-
 from contextlib import closing
 from database.db import get_connection
 
@@ -107,7 +106,6 @@ def delete_lecture(lecture_id):
     )
 
 
-
 # =========================
 # Exam Management
 # =========================
@@ -186,6 +184,42 @@ def delete_availability(availability_id):
     execute_write(
         "DELETE FROM availability WHERE id = ?",
         (availability_id,)
+    )
+
+
+# =========================
+# Weekly Availability Management
+# =========================
+
+def replace_weekly_availability(availability_list):
+    with closing(get_connection()) as conn:
+        with conn:
+            conn.execute("DELETE FROM weekly_availability")
+
+            conn.executemany(
+                """INSERT INTO weekly_availability
+                   (day, start_time, end_time)
+                   VALUES (?, ?, ?)""",
+                [
+                    (item["day"], item["start_time"], item["end_time"])
+                    for item in availability_list
+                ]
+            )
+
+
+def get_weekly_availability():
+    return execute_read(
+        """SELECT * FROM weekly_availability
+           ORDER BY
+               CASE day
+                   WHEN 'Sunday' THEN 1
+                   WHEN 'Monday' THEN 2
+                   WHEN 'Tuesday' THEN 3
+                   WHEN 'Wednesday' THEN 4
+                   WHEN 'Thursday' THEN 5
+                   WHEN 'Friday' THEN 6
+                   WHEN 'Saturday' THEN 7
+               END"""
     )
 
 

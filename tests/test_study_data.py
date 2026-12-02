@@ -140,3 +140,15 @@ def test_invalid_availability_times_not_saved(
 
     assert response.status_code == 400
     assert get_availability() == []
+
+
+def test_nonexistent_exam_subject_not_saved(client):
+    response = client.post("/exams/add", data={
+        "subject_id": "99999",
+        "title": "Final Exam",
+        "exam_date": "2027-01-15"
+    })
+
+    assert response.status_code == 400
+    assert b"Subject not found." in response.data
+    assert get_exams() == []

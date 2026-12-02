@@ -96,3 +96,46 @@ def test_schedule_integration(client):
             assert sessions[i]["end_time"] <= (
                 sessions[i + 1]["start_time"]
             )
+
+
+
+def test_schedule_with_invalid_stored_exam_date(client):
+    subject_id = add_subject(
+        "Software Engineering", "CSCI313"
+    )
+
+    lecture_id = add_lecture(
+        subject_id, "Python Lecture", 60
+    )
+
+    today = date.today()
+    exam_date = today + timedelta(days=5)
+    study_date = today + timedelta(days=1)
+
+    add_exam(
+        subject_id,
+        "Valid Exam",
+        exam_date.isoformat()
+    )
+
+    add_exam(
+        subject_id,
+        "Invalid Exam",
+        "2099-02-30"
+    )
+
+    add_availability(
+        study_date.isoformat(),
+        "09:00",
+        "12:00"
+    )
+
+    response = client.post("/schedule")
+
+    assert response.status_code == 200
+
+    sessions = get_study_sessions()
+
+    assert len(sessions) == 1
+    assert sessions[0]["lecture_id"] == lecture_id
+    assert sessions[0]["study_date"] == study_date.isoformat()

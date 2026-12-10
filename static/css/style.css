@@ -337,3 +337,113 @@ body {
     padding: 10px 22px;
     border-radius: 8px;
 }
+
+/* Weekly Study Calendar */
+
+.calendar-navigation {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin: 25px 0;
+    flex-wrap: wrap;
+}
+
+.calendar-navigation h4 {
+    margin: 0;
+    color: #25243a;
+    text-align: center;
+}
+
+.weekly-calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(150px, 1fr));
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+}
+
+.calendar-day {
+    background: #f8f8fc;
+    border: 1px solid #e5e3ef;
+    border-radius: 10px;
+    min-height: 220px;
+    overflow: hidden;
+}
+
+.calendar-day-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    background: #eeeaf8;
+    color: #514b79;
+}
+
+.calendar-day-header span {
+    background: white;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+}
+
+.calendar-day-sessions {
+    padding: 10px;
+}
+
+.calendar-session {
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.calendar-session strong {
+    display: block;
+    margin-bottom: 5px;
+}
+
+.calendar-session p {
+    margin-bottom: 7px;
+}
+
+.calendar-session span,
+.calendar-session small {
+    display: block;
+    margin-top: 5px;
+}
+
+.completed-session {
+    background: #dff3e5;
+    border-left: 4px solid #28a745;
+    color: #245b35;
+}
+
+.incomplete-session {
+    background: #eee9fa;
+    border-left: 4px solid #6555a5;
+    color: #514b79;
+}
+
+.empty-day {
+    color: #999;
+    text-align: center;
+    margin-top: 20px;
+    font-size: 13px;
+}
+
+@media (max-width: 768px) {
+    .weekly-calendar {
+        grid-template-columns: repeat(7, minmax(180px, 1fr));
+    }
+
+    .calendar-navigation {
+        justify-content: center;
+    }
+}
+

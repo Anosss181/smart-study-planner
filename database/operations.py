@@ -187,6 +187,25 @@ def get_lectures_by_subject(subject_id, *, user_id):
     )
 
 
+def get_lecture_by_id(lecture_id, *, user_id):
+    validate_user_id(user_id)
+
+    if type(lecture_id) is not int or not 0 < lecture_id <= 9223372036854775807:
+        raise ValueError("Invalid lecture ID.")
+
+    lectures = execute_read(
+        """SELECT lectures.*, subjects.name AS subject_name
+           FROM lectures
+           JOIN subjects
+               ON lectures.subject_id = subjects.id
+           WHERE lectures.id = ?
+               AND subjects.user_id = ?""",
+        (lecture_id, user_id)
+    )
+
+    return lectures[0] if lectures else None
+
+
 def update_lecture(lecture_id, title, duration, *, user_id):
     validate_user_id(user_id)
 

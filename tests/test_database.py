@@ -23,6 +23,7 @@ from database.operations import (
     add_lecture,
     get_lectures,
     get_lectures_by_subject,
+    get_lecture_by_id,
     update_lecture,
     complete_lecture,
     delete_lecture,
@@ -346,6 +347,91 @@ class TestDatabase(unittest.TestCase):
             ),
             []
         )
+
+    def test_lecture_lookup_by_owner(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "My Lecture",
+            60,
+            user_id=self.user_id
+        )
+
+        lecture = get_lecture_by_id(
+            lecture_id,
+            user_id=self.user_id
+        )
+
+        self.assertIsNotNone(lecture)
+        self.assertEqual(lecture["id"], lecture_id)
+        self.assertEqual(lecture["title"], "My Lecture")
+        self.assertEqual(lecture["duration"], 60)
+        self.assertEqual(lecture["subject_id"], self.subject_id)
+        self.assertEqual(
+            lecture["subject_name"],
+            "Software Engineering"
+        )
+
+    def test_lecture_lookup_cross_user_isolation(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "My Lecture",
+            60,
+            user_id=self.user_id
+        )
+
+        other_lecture_id = add_lecture(
+            self.other_subject_id,
+            "Other Lecture",
+            90,
+            user_id=self.other_user_id
+        )
+
+        self.assertIsNone(
+            get_lecture_by_id(
+                lecture_id,
+                user_id=self.other_user_id
+            )
+        )
+
+        self.assertIsNone(
+            get_lecture_by_id(
+                other_lecture_id,
+                user_id=self.user_id
+            )
+        )
+
+        self.assertIsNotNone(
+            get_lecture_by_id(
+                other_lecture_id,
+                user_id=self.other_user_id
+            )
+        )
+
+    def test_lecture_lookup_missing_record(self):
+        self.assertIsNone(
+            get_lecture_by_id(
+                99999,
+                user_id=self.user_id
+            )
+        )
+
+    def test_lecture_lookup_invalid_id(self):
+        for invalid_id in (0, -1, True, "1", None, 1.5, 2**63):
+            with self.subTest(lecture_id=invalid_id):
+                with self.assertRaises(ValueError):
+                    get_lecture_by_id(
+                        invalid_id,
+                        user_id=self.user_id
+                    )
+
+    def test_lecture_lookup_invalid_user_id(self):
+        for invalid_id in (0, -1, True, "1", None):
+            with self.subTest(user_id=invalid_id):
+                with self.assertRaises(ValueError):
+                    get_lecture_by_id(
+                        1,
+                        user_id=invalid_id
+                    )
 
     def test_unauthorized_lecture_creation(self):
         with self.assertRaises(ValueError):

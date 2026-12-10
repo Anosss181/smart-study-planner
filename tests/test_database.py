@@ -27,6 +27,7 @@ from database.operations import (
     update_lecture,
     complete_lecture,
     delete_lecture,
+    LectureHasStudySessionsError,
     add_exam,
     get_exams,
     get_upcoming_exams,
@@ -431,6 +432,145 @@ class TestDatabase(unittest.TestCase):
                     get_lecture_by_id(
                         1,
                         user_id=invalid_id
+                    )
+
+    def test_delete_owned_lecture(self):
+        lecture_id = add_lecture(
+            self.subject_id, "My Lecture", 60,
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            delete_lecture(lecture_id, user_id=self.user_id),
+            1
+        )
+
+        self.assertIsNone(
+            get_lecture_by_id(lecture_id, user_id=self.user_id)
+        )
+
+    def test_delete_missing_lecture(self):
+        self.assertEqual(
+            delete_lecture(99999, user_id=self.user_id),
+            0
+        )
+
+    def test_delete_lecture_with_linked_session(self):
+        lecture_id = add_lecture(
+            self.subject_id, "Scheduled Lecture", 60,
+            user_id=self.user_id
+        )
+
+        session_id = add_study_session(
+            lecture_id, "2099-01-10", "09:00", "10:00",
+            user_id=self.user_id
+        )
+
+        with self.assertRaises(LectureHasStudySessionsError):
+            delete_lecture(lecture_id, user_id=self.user_id)
+
+        self.assertIsNotNone(
+            get_lecture_by_id(lecture_id, user_id=self.user_id)
+        )
+
+        self.assertEqual(
+            get_study_sessions(user_id=self.user_id)[0]["id"],
+            session_id
+        )
+
+    def test_delete_other_users_scheduled_lecture(self):
+        lecture_id = add_lecture(
+            self.other_subject_id, "Other Lecture", 60,
+            user_id=self.other_user_id
+        )
+
+        session_id = add_study_session(
+            lecture_id, "2099-01-10", "09:00", "10:00",
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            delete_lecture(lecture_id, user_id=self.user_id),
+            0
+        )
+
+        self.assertIsNotNone(
+            get_lecture_by_id(
+                lecture_id, user_id=self.other_user_id
+            )
+        )
+
+        self.assertEqual(
+            get_study_sessions(
+                user_id=self.other_user_id
+            )[0]["id"],
+            session_id
+        )
+
+    def test_delete_lecture_preserves_completed_session(self):
+        lecture_id = add_lecture(
+            self.subject_id, "Completed Lecture", 60,
+            user_id=self.user_id
+        )
+
+        session_id = add_study_session(
+            lecture_id, "2099-01-10", "09:00", "10:00",
+            user_id=self.user_id
+        )
+
+        complete_study_session(
+            session_id, user_id=self.user_id
+        )
+
+        with self.assertRaises(LectureHasStudySessionsError):
+            delete_lecture(lecture_id, user_id=self.user_id)
+
+        sessions = get_study_sessions(user_id=self.user_id)
+
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["id"], session_id)
+        self.assertEqual(sessions[0]["is_completed"], 1)
+
+    def test_delete_lecture_after_removing_session(self):
+        lecture_id = add_lecture(
+            self.subject_id, "My Lecture", 60,
+            user_id=self.user_id
+        )
+
+        session_id = add_study_session(
+            lecture_id, "2099-01-10", "09:00", "10:00",
+            user_id=self.user_id
+        )
+
+        with self.assertRaises(LectureHasStudySessionsError):
+            delete_lecture(lecture_id, user_id=self.user_id)
+
+        self.assertEqual(
+            delete_study_session(
+                session_id, user_id=self.user_id
+            ),
+            1
+        )
+
+        self.assertEqual(
+            delete_lecture(lecture_id, user_id=self.user_id),
+            1
+        )
+
+        with closing(db.get_connection()) as conn:
+            self.assertEqual(
+                conn.execute(
+                    "PRAGMA foreign_key_check"
+                ).fetchall(),
+                []
+            )
+
+    def test_delete_lecture_invalid_id(self):
+        for invalid_id in (0, -1, True, "1", None, 1.5, 2**63):
+            with self.subTest(lecture_id=invalid_id):
+                with self.assertRaises(ValueError):
+                    delete_lecture(
+                        invalid_id, user_id=self.user_id
                     )
 
     def test_unauthorized_lecture_creation(self):

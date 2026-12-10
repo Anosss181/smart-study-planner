@@ -236,18 +236,57 @@ def complete_lecture(lecture_id, *, user_id):
     )
 
 
+class LectureHasStudySessionsError(ValueError):
+    """Raised when a lecture has linked study sessions."""
+
+
 def delete_lecture(lecture_id, *, user_id):
     validate_user_id(user_id)
 
-    return _execute_lecture_update(
-        """DELETE FROM lectures
-           WHERE id = ?
-               AND subject_id IN (
-                   SELECT id FROM subjects
-                   WHERE user_id = ?
-               )""",
-        (lecture_id, user_id)
-    )
+    if type(lecture_id) is not int or not 0 < lecture_id <= 9223372036854775807:
+        raise ValueError("Invalid lecture ID.")
+
+    with closing(get_connection()) as conn:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+
+            lecture = conn.execute(
+                """SELECT lectures.id
+                   FROM lectures
+                   JOIN subjects
+                       ON lectures.subject_id = subjects.id
+                   WHERE lectures.id = ?
+                       AND subjects.user_id = ?""",
+                (lecture_id, user_id)
+            ).fetchone()
+
+            if lecture is None:
+                return 0
+
+            linked_session = conn.execute(
+                """SELECT 1
+                   FROM study_sessions
+                   WHERE lecture_id = ?
+                   LIMIT 1""",
+                (lecture_id,)
+            ).fetchone()
+
+            if linked_session is not None:
+                raise LectureHasStudySessionsError(
+                    "Cannot delete a lecture with linked study sessions."
+                )
+
+            cursor = conn.execute(
+                """DELETE FROM lectures
+                   WHERE id = ?
+                       AND subject_id IN (
+                           SELECT id FROM subjects
+                           WHERE user_id = ?
+                       )""",
+                (lecture_id, user_id)
+            )
+
+            return cursor.rowcount
 
 
 # =========================

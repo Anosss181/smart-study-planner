@@ -5,7 +5,10 @@ from database.operations import (
     get_subjects,
     get_upcoming_exams,
     get_study_sessions,
-    complete_study_session
+    complete_study_session,
+    get_study_hours,
+    get_session_statistics,
+    get_course_progress
 )
 
 from routes.courses import courses_bp
@@ -33,6 +36,9 @@ app.register_blueprint(exams_bp)
 def home():
 
     subjects = get_subjects()
+    study_hours = get_study_hours()
+    session_stats = get_session_statistics()
+    course_progress = get_course_progress()
     exams = get_upcoming_exams()
     sessions = get_study_sessions()
 
@@ -57,7 +63,10 @@ def home():
         upcoming_exams=upcoming_exams,
         completed_sessions=completed_sessions,
         progress=progress,
-        sessions=sessions
+        sessions=sessions,
+        study_hours=study_hours,
+        session_stats=session_stats,
+        course_progress=course_progress
     )
 
 

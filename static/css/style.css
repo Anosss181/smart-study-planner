@@ -506,3 +506,133 @@ body {
     }
 }
 
+/* Responsive Form Layout */
+
+@media (max-width: 576px) {
+    .course-form-panel {
+        width: 100%;
+        padding: 20px 15px;
+        margin: 0;
+    }
+
+    .course-form-panel form .btn {
+        width: 100%;
+        margin: 5px 0 !important;
+    }
+
+    .course-form-panel form .ms-2 {
+        margin-left: 0 !important;
+    }
+
+    .course-form-panel h3 {
+        font-size: 20px;
+    }
+
+    .course-form-panel .form-control {
+        font-size: 16px;
+        padding: 10px;
+    }
+}
+
+/* Responsive Study Data Forms */
+
+@media (max-width: 576px) {
+    .study-data-grid {
+        grid-template-columns: 1fr;
+        gap: 15px;
+    }
+
+    .study-panel {
+        width: 100%;
+        padding: 18px 15px;
+        min-width: 0;
+    }
+
+    .study-panel form .btn {
+        width: 100%;
+    }
+
+    .study-panel .form-control,
+    .study-panel .form-select {
+        width: 100%;
+        font-size: 16px;
+        box-sizing: border-box;
+    }
+
+    .study-list li {
+        overflow-wrap: anywhere;
+    }
+}
+
+/* Mobile Weekly Availability */
+
+@media (max-width: 576px) {
+    .availability-panel {
+        width: 100%;
+        padding: 18px 12px;
+        box-sizing: border-box;
+    }
+
+    .availability-day {
+        grid-template-columns: 24px 1fr;
+        gap: 10px;
+        padding: 12px 0;
+    }
+
+    .availability-day input[type="time"] {
+        grid-column: 2;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    #availabilityForm button {
+        width: 100%;
+    }
+}
+
+/* Mobile Weekly Calendar */
+
+@media (max-width: 576px) {
+    .schedule-panel {
+        width: 100%;
+        padding: 15px 10px;
+        box-sizing: border-box;
+    }
+
+    .calendar-navigation {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .calendar-navigation h4 {
+        text-align: center;
+        font-size: 16px;
+    }
+
+    .calendar-navigation .btn {
+        width: 100%;
+    }
+
+    .weekly-calendar {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .calendar-day {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .calendar-session {
+        overflow-wrap: anywhere;
+    }
+
+    .schedule-header form,
+    .schedule-header form button {
+        width: 100%;
+    }
+}
+

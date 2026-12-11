@@ -11,6 +11,7 @@ from database.operations import (
     add_lecture,
     add_exam,
     add_availability,
+    replace_weekly_availability,
     get_study_sessions
 )
 
@@ -68,22 +69,18 @@ def test_schedule_integration(client):
 
     sessions = get_study_sessions()
 
-    # Check that sessions were generated and saved
     assert len(sessions) == 3
 
-    # Check that all sessions belong to the lecture
     assert all(
         session["lecture_id"] == lecture_id
         for session in sessions
     )
 
-    # Check that no session is on or after the exam
     assert all(
         session["study_date"] >= today.isoformat()
         for session in sessions
     )
 
-    # Check that sessions do not overlap
     sessions.sort(
         key=lambda session: (
             session["study_date"],
@@ -96,3 +93,63 @@ def test_schedule_integration(client):
             assert sessions[i]["end_time"] <= (
                 sessions[i + 1]["start_time"]
             )
+
+
+def test_schedule_uses_weekly_availability(client):
+    subject_id = add_subject(
+        "Software Engineering", "CSCI313"
+    )
+
+    lecture_id = add_lecture(
+        subject_id, "Python Lecture", 120
+    )
+
+    today = date.today()
+
+    # Find the next Wednesday
+    days_until_wednesday = (
+        2 - today.weekday()
+    ) % 7
+
+    if days_until_wednesday == 0:
+        days_until_wednesday = 7
+
+    exam_date = today + timedelta(days=days_until_wednesday + 7)
+
+    add_exam(
+        subject_id,
+        "Final Exam",
+        exam_date.isoformat()
+    )
+
+    replace_weekly_availability([
+        {
+            "day": "Wednesday",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }
+    ])
+
+    response = client.post("/schedule")
+
+    assert response.status_code == 200
+
+    sessions = get_study_sessions()
+
+    assert len(sessions) == 2
+
+    assert all(
+        session["lecture_id"] == lecture_id
+        for session in sessions
+    )
+
+    assert all(
+        date.fromisoformat(session["study_date"]).weekday() == 2
+        for session in sessions
+    )
+
+    assert all(
+        "09:00" <= session["start_time"] < "12:00"
+        and "09:00" < session["end_time"] <= "12:00"
+        for session in sessions
+    )

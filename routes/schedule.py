@@ -131,11 +131,11 @@ def show_schedule():
 
     if request.method == "POST":
         exams = get_upcoming_exams()
-
+        prepared_availability = prepare_availability(exams)
         result = generate_schedule(
             lectures=get_lectures(),
             exams=exams,
-            availability=prepare_availability(exams),
+            availability=prepared_availability,
             existing_sessions=get_study_sessions()
         )
 

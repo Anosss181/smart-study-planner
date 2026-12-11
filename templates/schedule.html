@@ -1,77 +1,119 @@
 
-<!DOCTYPE html>
-<html lang="en">
-<head>
-    <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>Study Schedule</title>
-</head>
-<body>
+{% extends "base.html" %}
 
+{% block title %}Study Schedule{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
     <h1>My Study Schedule</h1>
+    <p>View and manage your weekly study sessions.</p>
+</div>
 
-    <p>Generate and manage your study sessions.</p>
+<div class="schedule-panel">
 
-    <form method="POST">
-        <button type="submit">Generate Study Schedule</button>
-    </form>
+    <div class="schedule-header">
+        <h3>Weekly Calendar</h3>
+
+        <form method="POST">
+            <button type="submit" class="btn btn-primary">
+                Generate Study Schedule
+            </button>
+        </form>
+    </div>
 
     {% if generated_count > 0 %}
-        <p style="color: green;">
+        <div class="alert alert-success">
             Successfully generated {{ generated_count }} study sessions!
-        </p>
+        </div>
     {% endif %}
 
-    <h2>Scheduled Sessions</h2>
+    <div class="calendar-navigation">
+        <a href="{{ url_for('schedule.show_schedule', week_start=previous_week) }}"
+           class="btn btn-outline-primary">
+            &larr; Previous Week
+        </a>
 
-    <table border="1" cellpadding="8">
-        <thead>
-            <tr>
-                <th>Subject</th>
-                <th>Lecture</th>
-                <th>Date</th>
-                <th>Start Time</th>
-                <th>End Time</th>
-            </tr>
-        </thead>
+        <h4>
+            {{ week_start.strftime('%d %b %Y') }}
+            -
+            {{ week_end.strftime('%d %b %Y') }}
+        </h4>
 
-        <tbody>
-            {% for session in sessions %}
-            <tr>
-                <td>{{ session.subject_name }}</td>
-                <td>{{ session.lecture_title }}</td>
-                <td>{{ session.study_date }}</td>
-                <td>{{ session.start_time }}</td>
-                <td>{{ session.end_time }}</td>
-            </tr>
-            {% else %}
-            <tr>
-                <td colspan="5">No study sessions yet.</td>
-            </tr>
-            {% endfor %}
-        </tbody>
-    </table>
+        <a href="{{ url_for('schedule.show_schedule', week_start=next_week) }}"
+           class="btn btn-outline-primary">
+            Next Week &rarr;
+        </a>
+    </div>
 
-    {% if unscheduled %}
-        <h2>Insufficient Study Time</h2>
+    <div class="weekly-calendar">
 
-        <p style="color: red;">
-            Some lectures could not be fully scheduled:
-        </p>
+        {% for day in week_days %}
+            <div class="calendar-day">
+
+                <div class="calendar-day-header">
+                    <strong>{{ day.day_name }}</strong>
+                    <span>{{ day.day_number }}</span>
+                </div>
+
+                <div class="calendar-day-sessions">
+
+                    {% for session in day.sessions %}
+                        <div class="calendar-session
+                            {% if session.is_completed %}
+                                completed-session
+                            {% else %}
+                                incomplete-session
+                            {% endif %}">
+
+                            <strong>{{ session.subject_name }}</strong>
+
+                            <p>{{ session.lecture_title }}</p>
+
+                            <span>
+                                {{ session.start_time }}
+                                -
+                                {{ session.end_time }}
+                            </span>
+
+                            <small>
+                                {% if session.is_completed %}
+                                    Completed
+                                {% else %}
+                                    Incomplete
+                                {% endif %}
+                            </small>
+
+                        </div>
+
+                    {% else %}
+                        <p class="empty-day">No sessions</p>
+                    {% endfor %}
+
+                </div>
+
+            </div>
+        {% endfor %}
+
+    </div>
+
+</div>
+
+{% if unscheduled %}
+    <div class="unscheduled-panel">
+        <h3>Insufficient Study Time</h3>
+
+        <p>Some lectures could not be fully scheduled:</p>
 
         <ul>
             {% for item in unscheduled %}
-            <li>
-                Lecture ID: {{ item.lecture_id }}
-                - Remaining time: {{ item.remaining_minutes }} minutes
-            </li>
+                <li>
+                    Lecture ID: {{ item.lecture_id }}
+                    - Remaining time: {{ item.remaining_minutes }} minutes
+                </li>
             {% endfor %}
         </ul>
-    {% endif %}
+    </div>
+{% endif %}
 
-    <br>
-
-    <a href="/">Back to Home</a>
-
-</body>
-</html>
+{% endblock %}

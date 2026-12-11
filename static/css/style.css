@@ -58,3 +58,581 @@ body {
 .card h2 {
     color: #6555a5;
 }
+
+.page-header {
+    margin-bottom: 30px;
+}
+
+.page-header h1 {
+    color: #25243a;
+    font-weight: bold;
+}
+
+.page-header p {
+    color: #777;
+}
+
+.courses-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    border: none;
+}
+
+.courses-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 25px;
+}
+
+.courses-header h3 {
+    color: #25243a;
+    font-size: 20px;
+    margin: 0;
+}
+
+.courses-panel .btn-primary {
+    background-color: #6555a5;
+    border-color: #6555a5;
+}
+
+.courses-panel .btn-primary:hover {
+    background-color: #514b79;
+    border-color: #514b79;
+}
+
+.courses-panel thead th {
+    color: #6555a5;
+    background-color: #f5f6fa;
+}
+
+.courses-panel table {
+    margin-bottom: 0;
+}
+
+.study-data-grid {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 20px;
+}
+
+.study-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+}
+
+.study-panel h3 {
+    color: #25243a;
+    font-size: 20px;
+    margin-bottom: 20px;
+}
+
+.study-panel h4 {
+    color: #6555a5;
+    font-size: 17px;
+    margin-top: 20px;
+}
+
+.study-panel .btn-primary {
+    background-color: #6555a5;
+    border-color: #6555a5;
+}
+
+.study-panel .btn-primary:hover {
+    background-color: #514b79;
+    border-color: #514b79;
+}
+
+.study-list {
+    padding-left: 20px;
+    color: #555;
+}
+
+.study-list li {
+    margin-bottom: 10px;
+}
+
+@media (max-width: 768px) {
+    .study-data-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+.availability-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    max-width: 850px;
+}
+
+.availability-panel h3 {
+    color: #25243a;
+    margin-bottom: 25px;
+}
+
+.availability-day {
+    display: grid;
+    grid-template-columns: 25px 1fr 150px 150px;
+    align-items: center;
+    gap: 15px;
+    padding: 15px 5px;
+    border-bottom: 1px solid #eee;
+}
+
+.availability-day strong {
+    color: #25243a;
+}
+
+.availability-day input[type="time"] {
+    padding: 7px;
+    border: 1px solid #ddd;
+    border-radius: 6px;
+}
+
+.availability-panel .btn-primary {
+    background-color: #6555a5;
+    border-color: #6555a5;
+}
+
+.availability-panel .btn-primary:hover {
+    background-color: #514b79;
+    border-color: #514b79;
+}
+
+@media (max-width: 650px) {
+    .availability-day {
+        grid-template-columns: 25px 1fr;
+    }
+}
+
+.schedule-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+}
+
+.schedule-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin-bottom: 25px;
+}
+
+.schedule-header h3 {
+    color: #25243a;
+    margin: 0;
+}
+
+.schedule-panel h4 {
+    color: #6555a5;
+    margin-bottom: 20px;
+}
+
+.schedule-panel thead th {
+    background-color: #f5f6fa;
+    color: #6555a5;
+}
+
+.schedule-header .btn-primary {
+    background-color: #6555a5;
+    border-color: #6555a5;
+}
+
+.schedule-header .btn-primary:hover {
+    background-color: #514b79;
+    border-color: #514b79;
+}
+
+.unscheduled-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    margin-top: 25px;
+}
+
+.unscheduled-panel h3 {
+    color: #dc3545;
+}
+
+@media (max-width: 650px) {
+    .schedule-header {
+        align-items: flex-start;
+        flex-direction: column;
+    }
+}
+
+.sessions-panel {
+    background: white;
+    padding: 25px;
+    border-radius: 12px;
+    margin-top: 30px;
+}
+
+.sessions-panel h2 {
+    color: #25243a;
+    margin-bottom: 25px;
+}
+
+.sessions-panel thead th {
+    background-color: #f5f6fa;
+    color: #6555a5;
+}
+
+.dashboard-cards .progress {
+    height: 8px;
+    margin-top: 12px;
+    background-color: #eee;
+}
+
+.dashboard-cards .progress-bar {
+    background-color: #6555a5;
+}
+
+.sessions-panel .btn-primary {
+    background-color: #6555a5;
+    border-color: #6555a5;
+}
+
+.sessions-panel .btn-primary:hover {
+    background-color: #514b79;
+    border-color: #514b79;
+}
+
+
+
+
+
+/* Add and Edit Course Forms */
+
+.course-form-panel {
+    max-width: 750px;
+}
+
+.course-form-panel h3 {
+    color: #25243a;
+    font-size: 20px;
+    margin-bottom: 25px;
+}
+
+.course-form-panel .form-label {
+    color: #25243a;
+    font-weight: 600;
+}
+
+.course-form-panel .form-control {
+    padding: 12px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+}
+
+.course-form-panel .form-control:focus {
+    border-color: #6555a5;
+    box-shadow: 0 0 0 3px rgba(101, 85, 165, 0.15);
+}
+
+.course-form-panel .btn {
+    padding: 10px 22px;
+    border-radius: 8px;
+}
+
+/* Weekly Study Calendar */
+
+.calendar-navigation {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    gap: 15px;
+    margin: 25px 0;
+    flex-wrap: wrap;
+}
+
+.calendar-navigation h4 {
+    margin: 0;
+    color: #25243a;
+    text-align: center;
+}
+
+.weekly-calendar {
+    display: grid;
+    grid-template-columns: repeat(7, minmax(150px, 1fr));
+    gap: 12px;
+    overflow-x: auto;
+    padding-bottom: 10px;
+}
+
+.calendar-day {
+    background: #f8f8fc;
+    border: 1px solid #e5e3ef;
+    border-radius: 10px;
+    min-height: 220px;
+    overflow: hidden;
+}
+
+.calendar-day-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    padding: 12px;
+    background: #eeeaf8;
+    color: #514b79;
+}
+
+.calendar-day-header span {
+    background: white;
+    border-radius: 50%;
+    width: 30px;
+    height: 30px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    font-weight: bold;
+}
+
+.calendar-day-sessions {
+    padding: 10px;
+}
+
+.calendar-session {
+    padding: 12px;
+    border-radius: 8px;
+    margin-bottom: 10px;
+    font-size: 13px;
+    overflow-wrap: anywhere;
+}
+
+.calendar-session strong {
+    display: block;
+    margin-bottom: 5px;
+}
+
+.calendar-session p {
+    margin-bottom: 7px;
+}
+
+.calendar-session span,
+.calendar-session small {
+    display: block;
+    margin-top: 5px;
+}
+
+.completed-session {
+    background: #dff3e5;
+    border-left: 4px solid #28a745;
+    color: #245b35;
+}
+
+.incomplete-session {
+    background: #eee9fa;
+    border-left: 4px solid #6555a5;
+    color: #514b79;
+}
+
+.empty-day {
+    color: #999;
+    text-align: center;
+    margin-top: 20px;
+    font-size: 13px;
+}
+
+@media (max-width: 768px) {
+    .weekly-calendar {
+        grid-template-columns: repeat(7, minmax(180px, 1fr));
+    }
+
+    .calendar-navigation {
+        justify-content: center;
+    }
+}
+
+/* Responsive Sidebar */
+
+.sidebar-toggle {
+    display: none;
+    position: fixed;
+    top: 15px;
+    left: 15px;
+    z-index: 1100;
+    background-color: #25243a;
+    color: white;
+    border: none;
+    border-radius: 8px;
+    padding: 8px 13px;
+    font-size: 22px;
+    cursor: pointer;
+}
+
+.sidebar-overlay {
+    display: none;
+}
+
+@media (max-width: 768px) {
+    .sidebar {
+        transform: translateX(-100%);
+        transition: transform 0.3s ease;
+        z-index: 1200;
+        width: 230px;
+    }
+
+    .sidebar.active {
+        transform: translateX(0);
+    }
+
+    .sidebar-toggle {
+        display: block;
+    }
+
+    .main-content {
+        margin-left: 0;
+        padding: 75px 15px 25px;
+    }
+
+    .sidebar-overlay.active {
+        display: block;
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.4);
+        z-index: 1150;
+    }
+
+    .dashboard-cards {
+        grid-template-columns: 1fr;
+    }
+
+    .study-data-grid {
+        grid-template-columns: 1fr;
+    }
+}
+
+/* Responsive Form Layout */
+
+@media (max-width: 576px) {
+    .course-form-panel {
+        width: 100%;
+        padding: 20px 15px;
+        margin: 0;
+    }
+
+    .course-form-panel form .btn {
+        width: 100%;
+        margin: 5px 0 !important;
+    }
+
+    .course-form-panel form .ms-2 {
+        margin-left: 0 !important;
+    }
+
+    .course-form-panel h3 {
+        font-size: 20px;
+    }
+
+    .course-form-panel .form-control {
+        font-size: 16px;
+        padding: 10px;
+    }
+}
+
+/* Responsive Study Data Forms */
+
+@media (max-width: 576px) {
+    .study-data-grid {
+        grid-template-columns: 1fr;
+        gap: 15px;
+    }
+
+    .study-panel {
+        width: 100%;
+        padding: 18px 15px;
+        min-width: 0;
+    }
+
+    .study-panel form .btn {
+        width: 100%;
+    }
+
+    .study-panel .form-control,
+    .study-panel .form-select {
+        width: 100%;
+        font-size: 16px;
+        box-sizing: border-box;
+    }
+
+    .study-list li {
+        overflow-wrap: anywhere;
+    }
+}
+
+/* Mobile Weekly Availability */
+
+@media (max-width: 576px) {
+    .availability-panel {
+        width: 100%;
+        padding: 18px 12px;
+        box-sizing: border-box;
+    }
+
+    .availability-day {
+        grid-template-columns: 24px 1fr;
+        gap: 10px;
+        padding: 12px 0;
+    }
+
+    .availability-day input[type="time"] {
+        grid-column: 2;
+        width: 100%;
+        min-width: 0;
+        box-sizing: border-box;
+    }
+
+    #availabilityForm button {
+        width: 100%;
+    }
+}
+
+/* Mobile Weekly Calendar */
+
+@media (max-width: 576px) {
+    .schedule-panel {
+        width: 100%;
+        padding: 15px 10px;
+        box-sizing: border-box;
+    }
+
+    .calendar-navigation {
+        flex-direction: column;
+        align-items: stretch;
+        gap: 12px;
+    }
+
+    .calendar-navigation h4 {
+        text-align: center;
+        font-size: 16px;
+    }
+
+    .calendar-navigation .btn {
+        width: 100%;
+    }
+
+    .weekly-calendar {
+        display: grid;
+        grid-template-columns: 1fr;
+        gap: 12px;
+    }
+
+    .calendar-day {
+        min-width: 0;
+        width: 100%;
+    }
+
+    .calendar-session {
+        overflow-wrap: anywhere;
+    }
+
+    .schedule-header form,
+    .schedule-header form button {
+        width: 100%;
+    }
+}
+

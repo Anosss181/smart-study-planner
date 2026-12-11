@@ -1,10 +1,13 @@
 
-from datetime import date, datetime
-
 from flask import (
-    Blueprint, render_template, request,
-    redirect, url_for, jsonify
+    Blueprint,
+    render_template,
+    request,
+    redirect,
+    url_for,
+    jsonify
 )
+from datetime import date, datetime
 
 from database.operations import (
     get_subjects,
@@ -22,40 +25,9 @@ from database.operations import (
 study_data_bp = Blueprint("study_data", __name__)
 
 
-def is_valid_date(value):
-    try:
-        return date.fromisoformat(value).isoformat() == value
-    except (ValueError, TypeError):
-        return False
-
-
-def is_valid_time(value):
-    try:
-        return (
-            datetime.strptime(value, "%H:%M").strftime("%H:%M")
-            == value
-        )
-    except (ValueError, TypeError):
-        return False
-
-
-def get_valid_subject_id(value):
-    try:
-        subject_id = int(value)
-
-        if subject_id <= 0:
-            return None
-
-        subjects = get_subjects()
-
-        if any(subject["id"] == subject_id for subject in subjects):
-            return subject_id
-
-        return None
-
-    except (ValueError, TypeError, KeyError):
-        return None
-
+# =========================
+# Weekly Availability Page
+# =========================
 
 @study_data_bp.route("/availability", methods=["GET"])
 def weekly_availability_page():
@@ -64,6 +36,10 @@ def weekly_availability_page():
         weekly_availability=get_weekly_availability()
     )
 
+
+# =========================
+# Study Data Page
+# =========================
 
 def show_study_data(error=None):
     return render_template(
@@ -81,56 +57,76 @@ def study_data():
     return show_study_data()
 
 
+# =========================
+# Lecture Management
+# =========================
+
 @study_data_bp.route("/lectures/add", methods=["POST"])
 def create_lecture():
-    subject_id = get_valid_subject_id(
-        request.form.get("subject_id")
-    )
-
-    title = request.form.get("title", "").strip()
-
     try:
-        duration = int(request.form.get("duration"))
+        subject_id = int(request.form.get("subject_id", ""))
+        title = request.form.get("title", "").strip()
+        duration = int(request.form.get("duration", ""))
+
+        if subject_id <= 0:
+            raise ValueError
+        if not any(subject["id"] == subject_id for subject in get_subjects()):
+            return show_study_data("Subject not found."), 400
+        if not title or duration <= 0:
+            return show_study_data(
+                "Enter a valid lecture title and duration."
+            ), 400
+
+        add_lecture(subject_id, title, duration)
+
     except (ValueError, TypeError):
-        duration = 0
-
-    if subject_id is None:
-        return show_study_data("Invalid subject ID."), 400
-
-    if not title or duration <= 0:
         return show_study_data(
-            "Enter a valid lecture title and duration."
+            "Invalid lecture information."
         ), 400
-
-    add_lecture(subject_id, title, duration)
 
     return redirect(url_for("study_data.study_data"))
 
 
+# =========================
+# Exam Management
+# =========================
+
 @study_data_bp.route("/exams/add", methods=["POST"])
 def create_exam():
-    subject_id = get_valid_subject_id(
-        request.form.get("subject_id")
-    )
-
+    subject_id = request.form.get("subject_id", "")
     title = request.form.get("title", "").strip()
-    exam_date = request.form.get("exam_date", "")
+    exam_date = request.form.get("exam_date", "").strip()
 
-    if subject_id is None:
-        return show_study_data("Invalid subject ID."), 400
-
-    if not title or not exam_date:
+    if not subject_id or not title or not exam_date:
         return show_study_data(
             "All exam fields are required."
         ), 400
 
-    if not is_valid_date(exam_date):
-        return show_study_data("Invalid exam date."), 400
+    try:
+        subject_id = int(subject_id)
+
+        if subject_id <= 0:
+            raise ValueError
+
+        if not any(subject["id"] == subject_id for subject in get_subjects()):
+            return show_study_data("Subject not found."), 400
+
+        parsed_date = date.fromisoformat(exam_date)
+
+        if parsed_date.isoformat() != exam_date:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return show_study_data(
+            "Invalid exam information or date."
+        ), 400
 
     add_exam(subject_id, title, exam_date)
 
     return redirect(url_for("study_data.study_data"))
-
+# =========================
+# Date-Specific Availability
+# =========================
 
 @study_data_bp.route("/availability/add", methods=["POST"])
 def create_availability():
@@ -143,13 +139,26 @@ def create_availability():
             "All availability fields are required."
         ), 400
 
-    if not is_valid_date(study_date):
-        return show_study_data("Invalid availability date."), 400
+    try:
+        parsed_date = date.fromisoformat(study_date)
 
-    if not is_valid_time(start_time) or not is_valid_time(end_time):
-        return show_study_data("Invalid time format."), 400
+        if parsed_date.isoformat() != study_date:
+            raise ValueError
 
-    if end_time <= start_time:
+        start = datetime.strptime(start_time, "%H:%M")
+        end = datetime.strptime(end_time, "%H:%M")
+
+        if start.strftime("%H:%M") != start_time:
+            raise ValueError
+
+        if end.strftime("%H:%M") != end_time:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return show_study_data(
+            "Please enter valid date and time values."
+        ), 400
+    if end <= start:
         return show_study_data(
             "End time must be after start time."
         ), 400
@@ -157,10 +166,13 @@ def create_availability():
     add_availability(study_date, start_time, end_time)
 
     return redirect(url_for("study_data.study_data"))
-
+# =========================
+# Weekly Availability Management
+# =========================
 
 @study_data_bp.route("/weekly-availability/add", methods=["POST"])
 def create_weekly_availability():
+
     days = request.form.getlist("day")
     starts = request.form.getlist("start_time")
     ends = request.form.getlist("end_time")
@@ -175,22 +187,40 @@ def create_weekly_availability():
         "Thursday", "Friday", "Saturday"
     }
 
-    if len(days) != len(set(days)):
+    if len(set(days)) != len(days):
         return jsonify({
-            "error": "Duplicate days are not allowed."
+            "error": "A day cannot be selected more than once."
         }), 400
 
     availability_list = []
 
     for day, start, end in zip(days, starts, ends):
+
+        if day not in valid_days:
+            return jsonify({
+                "error": "Invalid day selected."
+            }), 400
+
+        try:
+            start_time = datetime.strptime(start, "%H:%M")
+            end_time = datetime.strptime(end, "%H:%M")
+
+        except (ValueError, TypeError):
+            return jsonify({
+                "error": "Please enter valid times in HH:MM format."
+            }), 400
+
         if (
-            day not in valid_days
-            or not is_valid_time(start)
-            or not is_valid_time(end)
-            or start >= end
+            start_time.strftime("%H:%M") != start
+            or end_time.strftime("%H:%M") != end
         ):
             return jsonify({
-                "error": "Please enter valid days and times."
+                "error": "Invalid time format."
+            }), 400
+
+        if end_time <= start_time:
+            return jsonify({
+                "error": "End time must be after start time."
             }), 400
 
         availability_list.append({

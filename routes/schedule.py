@@ -1,7 +1,7 @@
 
-from datetime import date, timedelta
+from datetime import date, datetime, timedelta
 
-from flask import Blueprint, render_template, request 
+from flask import Blueprint, render_template, request
 
 from database.operations import (
     get_lectures,
@@ -19,33 +19,104 @@ schedule_bp = Blueprint("schedule", __name__)
 
 
 def prepare_availability(exams):
-    availability = get_availability()
+    now = datetime.now()
+    today = now.date()
+
     weekly_rules = get_weekly_availability()
 
-    today = date.today()
+    valid_exam_dates = []
 
-    if exams:
-        last_exam = max(
-            date.fromisoformat(exam["exam_date"])
-            for exam in exams
-        )
+    for exam in exams:
+        try:
+            exam_date = date.fromisoformat(exam["exam_date"])
+            valid_exam_dates.append(exam_date)
+        except (ValueError, TypeError):
+            continue
+
+    if valid_exam_dates:
+        last_exam = max(valid_exam_dates)
         end_date = max(today, last_exam)
     else:
         end_date = today + timedelta(days=30)
 
+    availability = []
+
+    for item in get_availability():
+        try:
+            study_date = date.fromisoformat(item["study_date"])
+
+            start_time = datetime.strptime(
+                item["start_time"], "%H:%M"
+            ).time()
+
+            end_time = datetime.strptime(
+                item["end_time"], "%H:%M"
+            ).time()
+
+        except (ValueError, TypeError):
+            continue
+
+        if study_date < today or study_date > end_date:
+            continue
+
+        if end_time <= start_time:
+            continue
+
+        if study_date == today:
+            if end_time <= now.time():
+                continue
+
+            if start_time < now.time():
+                start_time = now.time().replace(
+                    second=0,
+                    microsecond=0
+                )
+
+        availability.append({
+            "study_date": study_date.isoformat(),
+            "start_time": start_time.strftime("%H:%M"),
+            "end_time": end_time.strftime("%H:%M")
+        })
+
     current_day = today
 
     while current_day <= end_date:
-
         day_name = current_day.strftime("%A")
 
         for rule in weekly_rules:
-            if rule["day"] == day_name:
-                availability.append({
-                    "study_date": current_day.isoformat(),
-                    "start_time": rule["start_time"],
-                    "end_time": rule["end_time"]
-                })
+            if rule["day"] != day_name:
+                continue
+
+            try:
+                start_time = datetime.strptime(
+                    rule["start_time"], "%H:%M"
+                ).time()
+
+                end_time = datetime.strptime(
+                    rule["end_time"], "%H:%M"
+                ).time()
+
+            except (ValueError, TypeError):
+                continue
+
+            if end_time <= start_time:
+                continue
+
+            if current_day == today:
+                if end_time <= now.time():
+                    continue
+
+                if start_time < now.time():
+                    start_time = now.time().replace(
+                        second=0,
+                        microsecond=0
+                    )
+
+            availability.append({
+                "study_date": current_day.isoformat(),
+                "start_time": start_time.strftime("%H:%M"),
+                "end_time": end_time.strftime("%H:%M")
+            })
 
         current_day += timedelta(days=1)
 
@@ -59,7 +130,6 @@ def show_schedule():
     generated_count = 0
 
     if request.method == "POST":
-
         exams = get_upcoming_exams()
 
         result = generate_schedule(
@@ -80,11 +150,57 @@ def show_schedule():
         generated_count = len(result["sessions"])
         unscheduled = result["unscheduled"]
 
-    sessions = get_study_sessions()
+    # Get the selected week
+    selected_week = request.args.get("week_start")
+
+    try:
+        week_start = date.fromisoformat(selected_week)
+        week_start -= timedelta(days=week_start.weekday())
+    except (ValueError, TypeError):
+        today = date.today()
+        week_start = today - timedelta(days=today.weekday())
+
+    week_end = week_start + timedelta(days=6)
+
+    # Get sessions belonging to the selected week
+    all_sessions = get_study_sessions()
+
+    week_sessions = [
+        session for session in all_sessions
+        if week_start.isoformat()
+        <= session["study_date"]
+        <= week_end.isoformat()
+    ]
+
+    # Prepare the seven calendar days
+    week_days = []
+
+    for day_offset in range(7):
+        current_date = week_start + timedelta(days=day_offset)
+
+        day_sessions = [
+            session for session in week_sessions
+            if session["study_date"] == current_date.isoformat()
+        ]
+
+        week_days.append({
+            "date": current_date.isoformat(),
+            "day_name": current_date.strftime("%A"),
+            "day_number": current_date.day,
+            "sessions": day_sessions
+        })
+
+    previous_week = (week_start - timedelta(days=7)).isoformat()
+    next_week = (week_start + timedelta(days=7)).isoformat()
 
     return render_template(
         "schedule.html",
-        sessions=sessions,
+        sessions=week_sessions,
+        week_days=week_days,
+        week_start=week_start,
+        week_end=week_end,
+        previous_week=previous_week,
+        next_week=next_week,
         unscheduled=unscheduled,
         generated_count=generated_count
     )

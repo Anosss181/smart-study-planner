@@ -1,6 +1,5 @@
 
 import pytest
-from database.operations import complete_study_session
 from datetime import date, timedelta
 from flask import Flask
 
@@ -81,8 +80,8 @@ def test_schedule_integration(client):
 
     # Check that no session is on or after the exam
     assert all(
-        session["study_date"] >= today.isoformat()
-        for session in sessions
+    session["study_date"] < exam_date.isoformat()
+    for session in sessions
     )
 
     # Check that sessions do not overlap

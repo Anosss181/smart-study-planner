@@ -1,6 +1,5 @@
 
 import pytest
-
 from datetime import date, timedelta
 from flask import Flask
 
@@ -81,8 +80,8 @@ def test_schedule_integration(client):
 
     # Check that no session is on or after the exam
     assert all(
-        session["study_date"] >= today.isoformat()
-        for session in sessions
+    session["study_date"] < exam_date.isoformat()
+    for session in sessions
     )
 
     # Check that sessions do not overlap
@@ -230,3 +229,43 @@ def test_weekly_calendar_shows_session_status_and_navigation(client):
         f"week_start={(monday + timedelta(days=7)).isoformat()}".encode()
         in response.data
     )
+def test_completed_session_is_preserved_when_generating_schedule(
+    client
+):
+    subject_id = add_subject("Completed Session Test")
+    lecture_id = add_lecture(
+        subject_id,
+        "Python Basics",
+        120
+    )
+
+    exam_date = (date.today() + timedelta(days=5)).isoformat()
+    study_date = (date.today() + timedelta(days=1)).isoformat()
+
+    add_exam(subject_id, "Final Exam", exam_date)
+
+    add_availability(study_date, "09:00", "12:00")
+
+    session_id = add_study_session(
+        lecture_id,
+        study_date,
+        "09:00",
+        "10:00"
+    )
+
+    complete_study_session(session_id)
+
+    response = client.post("/schedule")
+
+    assert response.status_code == 200
+
+    sessions = get_study_sessions()
+
+    completed_session = next(
+        session for session in sessions
+        if session["id"] == session_id
+    )
+
+    assert completed_session["is_completed"] == 1
+    assert completed_session["start_time"] == "09:00"
+    assert completed_session["end_time"] == "10:00"

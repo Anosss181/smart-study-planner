@@ -134,3 +134,29 @@ def test_complete_session_updates_analytics(client):
 
     assert stats["completed_sessions"] == 1
     assert stats["incomplete_sessions"] == 1
+
+
+def test_duplicate_session_completion_requests(client):
+    first_session, second_session = create_test_sessions()
+
+    # First completion request
+    first_response = client.post(
+        f"/complete-session/{first_session}"
+    )
+
+    # Duplicate completion request
+    second_response = client.post(
+        f"/complete-session/{first_session}"
+    )
+
+    assert first_response.status_code == 200
+    assert second_response.status_code == 200
+
+    assert first_response.json["success"] is True
+    assert second_response.json["success"] is True
+
+    stats = get_session_statistics()
+
+    # The session must only be counted once
+    assert stats["completed_sessions"] == 1
+    assert stats["incomplete_sessions"] == 1

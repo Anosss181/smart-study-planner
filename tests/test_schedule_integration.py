@@ -230,3 +230,50 @@ def test_weekly_calendar_shows_session_status_and_navigation(client):
         f"week_start={(monday + timedelta(days=7)).isoformat()}".encode()
         in response.data
     )
+
+
+def test_empty_calendar_week(client):
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+
+    response = client.get(
+        f"/schedule?week_start={monday.isoformat()}"
+    )
+
+    assert response.status_code == 200
+    assert response.data.count(b"No sessions") == 7
+
+    assert b"Weekly Calendar" in response.data
+
+
+def test_calendar_displays_session_date_and_time(client):
+    subject_id = add_subject(
+        "Software Engineering", "CSCI313"
+    )
+
+    lecture_id = add_lecture(
+        subject_id, "Python Lecture", 60
+    )
+
+    today = date.today()
+    monday = today - timedelta(days=today.weekday())
+
+    session_date = monday.isoformat()
+
+    add_study_session(
+        lecture_id,
+        session_date,
+        "09:00",
+        "10:00"
+    )
+
+    response = client.get(
+        f"/schedule?week_start={session_date}"
+    )
+
+    assert response.status_code == 200
+    assert b"Python Lecture" in response.data
+    assert b"09:00" in response.data
+    assert b"10:00" in response.data
+    assert b"Incomplete" in response.data
+

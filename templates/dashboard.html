@@ -10,6 +10,7 @@
     <p>Here is your study overview.</p>
 </div>
 
+<!-- Main Dashboard Cards -->
 <div class="dashboard-cards">
 
     <div class="card">
@@ -44,12 +45,105 @@
 
 </div>
 
+<!-- Study Hours Analytics -->
+<div class="dashboard-cards">
+
+    <div class="card">
+        <h3>Total Study Hours</h3>
+        <h2>{{ study_hours.total_hours }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Completed Hours</h3>
+        <h2>{{ study_hours.completed_hours }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Remaining Hours</h3>
+        <h2>{{ study_hours.remaining_hours }}</h2>
+    </div>
+
+</div>
+
+<!-- Session Statistics -->
+<div class="dashboard-cards">
+
+    <div class="card">
+        <h3>Total Sessions</h3>
+        <h2>{{ session_stats.total_sessions }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Completed Sessions</h3>
+        <h2>{{ session_stats.completed_sessions }}</h2>
+    </div>
+
+    <div class="card">
+        <h3>Incomplete Sessions</h3>
+        <h2>{{ session_stats.incomplete_sessions }}</h2>
+    </div>
+
+</div>
+
+<!-- Course Progress -->
+<div class="sessions-panel">
+
+    <h2>Progress by Course</h2>
+
+    {% for course in course_progress %}
+
+    <div class="mb-3">
+
+        <div class="d-flex justify-content-between">
+            <strong>{{ course.subject_name }}</strong>
+            <span>{{ course.progress_percentage }}%</span>
+        </div>
+
+        <div class="progress">
+            <div class="progress-bar"
+                 role="progressbar"
+                 style="width: {{ course.progress_percentage }}%;"
+                 aria-valuenow="{{ course.progress_percentage }}"
+                 aria-valuemin="0"
+                 aria-valuemax="100">
+            </div>
+        </div>
+
+        <small class="text-muted">
+            {{ course.completed_sessions }} /
+            {{ course.total_sessions }} sessions completed
+        </small>
+
+    </div>
+
+    {% else %}
+
+    <p>No course progress available yet.</p>
+
+    {% endfor %}
+
+</div>
+
+<!-- Study Sessions Chart -->
+<div class="sessions-panel">
+
+    <h2>Study Sessions Overview</h2>
+
+    <div style="max-width: 400px; margin: auto;">
+        <canvas id="sessionsChart"></canvas>
+    </div>
+
+</div>
+
+<!-- Study Sessions Table -->
 <div class="sessions-panel">
 
     <h2>Study Sessions</h2>
 
     <div class="table-responsive">
+
         <table class="table table-hover align-middle">
+
             <thead>
                 <tr>
                     <th>Course</th>
@@ -62,18 +156,29 @@
             </thead>
 
             <tbody>
+
                 {% for session in sessions %}
+
                 <tr>
                     <td>{{ session.subject_name }}</td>
                     <td>{{ session.lecture_title }}</td>
                     <td>{{ session.study_date }}</td>
                     <td>{{ session.start_time }}</td>
                     <td>{{ session.end_time }}</td>
+
                     <td>
+
                         {% if session.is_completed %}
-                            <span class="badge bg-success">Completed</span>
+
+                            <span class="badge bg-success">
+                                Completed
+                            </span>
+
                         {% else %}
-                            <span class="badge bg-warning text-dark">Pending</span>
+
+                            <span class="badge bg-warning text-dark">
+                                Pending
+                            </span>
 
                             <button type="button"
                                     class="btn btn-sm btn-primary mt-1"
@@ -81,21 +186,84 @@
                                     onclick="completeSession(this.dataset.sessionId)">
                                 Mark as Completed
                             </button>
+
                         {% endif %}
+
                     </td>
                 </tr>
 
                 {% else %}
+
                 <tr>
                     <td colspan="6" class="text-center">
                         No study sessions found.
                     </td>
                 </tr>
+
                 {% endfor %}
+
             </tbody>
+
         </table>
+
     </div>
 
 </div>
 
+
+
+
+<!-- Chart.js -->
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+
+<script id="analytics-data" type="application/json">
+{
+    "completed": {{ session_stats.completed_sessions | tojson }},
+    "incomplete": {{ session_stats.incomplete_sessions | tojson }}
+}
+</script>
+
+<script>
+
+    const analyticsData = JSON.parse(
+        document.getElementById('analytics-data').textContent
+    );
+
+    const ctx = document.getElementById('sessionsChart');
+
+    new Chart(ctx, {
+
+        type: 'doughnut',
+
+        data: {
+            labels: ['Completed', 'Incomplete'],
+
+            datasets: [{
+                data: [
+                    analyticsData.completed,
+                    analyticsData.incomplete
+                ],
+
+                backgroundColor: [
+                    '#198754',
+                    '#ffc107'
+                ],
+
+                borderWidth: 1
+            }]
+        },
+
+        options: {
+            responsive: true,
+
+            plugins: {
+                legend: {
+                    position: 'bottom'
+                }
+            }
+        }
+
+    });
+
+</script>
 {% endblock %}

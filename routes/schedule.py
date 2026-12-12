@@ -1,8 +1,7 @@
 
 from datetime import date, datetime, timedelta
 
-from flask import Blueprint, render_template, request
-
+from flask import Blueprint, render_template, request, g
 from database.operations import (
     get_lectures,
     get_upcoming_exams,
@@ -18,11 +17,11 @@ from services.scheduler import generate_schedule
 schedule_bp = Blueprint("schedule", __name__)
 
 
-def prepare_availability(exams):
+def prepare_availability(exams, *, user_id):
     now = datetime.now()
     today = now.date()
 
-    weekly_rules = get_weekly_availability()
+    weekly_rules = get_weekly_availability(user_id=user_id)
 
     valid_exam_dates = []
 
@@ -41,7 +40,7 @@ def prepare_availability(exams):
 
     availability = []
 
-    for item in get_availability():
+    for item in get_availability(user_id=user_id):
         try:
             study_date = date.fromisoformat(item["study_date"])
 
@@ -126,17 +125,29 @@ def prepare_availability(exams):
 @schedule_bp.route("/schedule", methods=["GET", "POST"])
 def show_schedule():
 
+    user_id = g.user["id"]
+
     unscheduled = []
     generated_count = 0
 
     if request.method == "POST":
-        exams = get_upcoming_exams()
-        prepared_availability = prepare_availability(exams)
+
+        exams = get_upcoming_exams(
+            user_id=user_id
+        )
+
+        prepared_availability = prepare_availability(
+            exams,
+            user_id=user_id
+        )
+
         result = generate_schedule(
-            lectures=get_lectures(),
+            lectures=get_lectures(user_id=user_id),
             exams=exams,
             availability=prepared_availability,
-            existing_sessions=get_study_sessions()
+            existing_sessions=get_study_sessions(
+                user_id=user_id
+            )
         )
 
         for session in result["sessions"]:
@@ -144,12 +155,13 @@ def show_schedule():
                 session["lecture_id"],
                 session["study_date"],
                 session["start_time"],
-                session["end_time"]
+                session["end_time"],
+                user_id=user_id
             )
 
         generated_count = len(result["sessions"])
         unscheduled = result["unscheduled"]
-
+   
     # Get the selected week
     selected_week = request.args.get("week_start")
 
@@ -163,7 +175,7 @@ def show_schedule():
     week_end = week_start + timedelta(days=6)
 
     # Get sessions belonging to the selected week
-    all_sessions = get_study_sessions()
+    all_sessions = get_study_sessions(user_id=user_id)
 
     week_sessions = [
         session for session in all_sessions

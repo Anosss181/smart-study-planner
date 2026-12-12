@@ -1,0 +1,56 @@
+import sqlite3
+
+from werkzeug.security import generate_password_hash
+
+from database.operations import (
+    add_user,
+    get_user_by_email
+)
+
+from utils.auth_validation import validate_registration
+
+
+def register_user(
+    username,
+    email,
+    password,
+    confirm_password
+):
+    username = username.strip()
+    email = email.strip().lower()
+
+    errors = validate_registration(
+        username,
+        email,
+        password,
+        confirm_password
+    )
+
+    if errors:
+        return None, errors
+
+    existing_user = get_user_by_email(email)
+
+    if existing_user is not None:
+        return None, {
+            "email": "This email is already registered."
+        }
+
+    password_hash = generate_password_hash(password)
+
+    try:
+        user_id = add_user(
+            username,
+            email,
+            password_hash
+        )
+
+    except sqlite3.IntegrityError:
+        if get_user_by_email(email) is not None:
+            return None, {
+                "email": "This email is already registered."
+            }
+
+        raise
+
+    return user_id, {}

@@ -17,6 +17,10 @@
     <form id="availabilityForm" method="POST"
           action="{{ url_for('study_data.create_weekly_availability') }}">
 
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ session.csrf_token }}">
+
         <div id="days"></div>
 
         <button type="submit" class="btn btn-primary mt-3">
@@ -35,7 +39,7 @@ const weekDays = [
     "Wednesday", "Thursday", "Friday", "Saturday"
 ];
 
-// Load previously saved availability from the database
+// Load previously saved availability
 const savedAvailability = {{ weekly_availability | tojson }};
 
 const daysContainer = document.getElementById("days");
@@ -50,6 +54,7 @@ weekDays.forEach((day, index) => {
     const endTime = savedDay ? savedDay.end_time : "";
 
     const row = document.createElement("div");
+
     row.className = "availability-day";
 
     row.innerHTML = `
@@ -62,18 +67,19 @@ weekDays.forEach((day, index) => {
 
         <input type="time"
                class="start"
-               value="${startTime}"
                ${isChecked ? "" : "disabled"}>
 
         <input type="time"
                class="end"
-               value="${endTime}"
                ${isChecked ? "" : "disabled"}>
     `;
 
     const checkbox = row.querySelector(".available");
     const startInput = row.querySelector(".start");
     const endInput = row.querySelector(".end");
+
+    startInput.value = startTime;
+    endInput.value = endTime;
 
     checkbox.addEventListener("change", function() {
 
@@ -95,7 +101,8 @@ document.getElementById("availabilityForm")
     event.preventDefault();
 
     const rows = document.querySelectorAll(".availability-day");
-    const formData = new FormData();
+
+    const formData = new FormData(this);
 
     let selectedDays = 0;
     let error = false;
@@ -129,9 +136,12 @@ document.getElementById("availabilityForm")
     const result = document.getElementById("result");
 
     if (error || selectedDays === 0) {
+
         result.textContent =
             "Please select at least one day and enter valid times.";
+
         result.className = "mt-3 text-danger";
+
         return;
     }
 
@@ -145,14 +155,38 @@ document.getElementById("availabilityForm")
             }
         );
 
+        if (response.redirected) {
+
+            window.location.href = response.url;
+
+            return;
+        }
+
+        const contentType =
+            response.headers.get("content-type") || "";
+
+        if (!contentType.includes("application/json")) {
+
+            result.textContent =
+                "Could not save availability. Please refresh and try again.";
+
+            result.className = "mt-3 text-danger";
+
+            return;
+        }
+
         const data = await response.json();
 
         if (response.ok) {
+
             result.textContent = data.message;
             result.className = "mt-3 text-success";
+
         } else {
+
             result.textContent =
                 data.error || "Error saving availability.";
+
             result.className = "mt-3 text-danger";
         }
 

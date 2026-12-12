@@ -1,13 +1,12 @@
 import sqlite3
 from datetime import date
 
-from secrets import token_urlsafe
 from hmac import compare_digest
 
 from flask import (
     Blueprint, request, jsonify, g,
     render_template, redirect, url_for,
-    session, abort, current_app
+    session, abort
 )
 
 from database.operations import (
@@ -38,22 +37,23 @@ MAX_SQLITE_ID = 9223372036854775807
 
 @exams_bp.before_request
 def require_authenticated_user():
-    # The authentication layer must populate g.user_id
-    # from a verified user identity.
-    user_id = getattr(g, "user_id", None)
+    user = getattr(g, "user", None)
+    user_id = user.get("id") if isinstance(user, dict) else None
 
-    if (
-        type(user_id) is not int
-        or not 0 < user_id <= MAX_SQLITE_ID
-    ):
-        return jsonify({
-            "error": "Authentication required"
-        }), 401
+    if type(user_id) is not int or not 0 < user_id <= MAX_SQLITE_ID:
+        return jsonify({"error": "Authentication required"}), 401
 
     if get_user_by_id(user_id) is None:
-        return jsonify({
-            "error": "Authentication required"
-        }), 401
+        return jsonify({"error": "Authentication required"}), 401
+
+    if request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        stored = session.get("csrf_token")
+        supplied = request.headers.get("X-CSRF-Token") or request.form.get("csrf_token", "")
+
+        if not isinstance(stored, str) or not stored or not compare_digest(
+            stored.encode("utf-8"), supplied.encode("utf-8")
+        ):
+            return jsonify({"error": "Invalid CSRF token"}), 400
 
 
 # =========================
@@ -126,7 +126,7 @@ def subject_exists(subject_id):
     return any(
         subject["id"] == subject_id
         for subject in get_subjects(
-            user_id=g.user_id
+            user_id=g.user["id"]
         )
     )
 
@@ -148,7 +148,7 @@ def exam_not_found():
 @exams_bp.route("/exams", methods=["GET"])
 def list_exams():
     return jsonify(
-        get_exams(user_id=g.user_id)
+        get_exams(user_id=g.user["id"])
     )
 
 
@@ -172,7 +172,7 @@ def create_exam():
         subject_id,
         title,
         exam_date,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     return jsonify({
@@ -184,7 +184,7 @@ def create_exam():
 @exams_bp.route("/exams/upcoming", methods=["GET"])
 def upcoming_exams():
     return jsonify(
-        get_upcoming_exams(user_id=g.user_id)
+        get_upcoming_exams(user_id=g.user["id"])
     )
 
 
@@ -195,7 +195,7 @@ def exam_details(exam_id):
 
     exam = get_exam_by_id(
         exam_id,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if exam is None:
@@ -215,7 +215,7 @@ def edit_exam(exam_id):
         exam_id,
         required_text(data, "title"),
         validate_date(data["exam_date"]),
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if affected == 0:
@@ -233,7 +233,7 @@ def remove_exam(exam_id):
 
     affected = delete_exam(
         exam_id,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if affected == 0:
@@ -249,40 +249,12 @@ def remove_exam(exam_id):
 # =========================
 
 def exam_form_token():
-    if not current_app.secret_key:
-        abort(503)
+    token = session.get("csrf_token")
 
-    stored = session.get("exam_form_csrf")
+    if not isinstance(token, str) or not token:
+        abort(400)
 
-    if (
-        not isinstance(stored, dict)
-        or stored.get("user_id") != g.user_id
-        or not isinstance(stored.get("token"), str)
-    ):
-        stored = {
-            "user_id": g.user_id,
-            "token": token_urlsafe(32)
-        }
-        session["exam_form_csrf"] = stored
-
-    return stored["token"]
-
-
-def verify_exam_form_token():
-    if not current_app.secret_key:
-        abort(503)
-
-    stored = session.get("exam_form_csrf")
-    supplied = request.form.get("csrf_token", "")
-
-    if (
-        not isinstance(stored, dict)
-        or stored.get("user_id") != g.user_id
-        or not isinstance(stored.get("token"), str)
-        or not supplied.isascii()
-        or not compare_digest(stored["token"], supplied)
-    ):
-        abort(403)
+    return token
 
 
 # =========================
@@ -299,7 +271,7 @@ def edit_exam_form(exam_id):
 
     exam = get_exam_by_id(
         exam_id,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if exam is None:
@@ -321,8 +293,6 @@ def edit_exam_form(exam_id):
     if request.method == "GET":
         return show_form()
 
-    verify_exam_form_token()
-
     try:
         title = required_text(request.form, "title")
         exam_date = validate_date(
@@ -338,7 +308,7 @@ def edit_exam_form(exam_id):
         exam_id,
         title,
         exam_date,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if affected == 0:
@@ -361,7 +331,7 @@ def confirm_exam_deletion(exam_id):
 
     exam = get_exam_by_id(
         exam_id,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if exam is None:
@@ -374,11 +344,9 @@ def confirm_exam_deletion(exam_id):
             csrf_token=exam_form_token()
         )
 
-    verify_exam_form_token()
-
     affected = delete_exam(
         exam_id,
-        user_id=g.user_id
+        user_id=g.user["id"]
     )
 
     if affected == 0:

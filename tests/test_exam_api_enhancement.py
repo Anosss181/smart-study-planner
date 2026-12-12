@@ -72,19 +72,26 @@ def exam_api(tmp_path, monkeypatch):
         template_folder=str(template_dir)
     )
 
-    app.config["TESTING"] = True
+    app.config.update(TESTING=True, SECRET_KEY="test-only-secret")
     app.config["TEST_USER_ID"] = owner
 
     @app.before_request
     def provide_test_identity():
         # Test fixture only. Not production authentication.
-        g.user_id = app.config["TEST_USER_ID"]
+        g.user = {"id": app.config["TEST_USER_ID"]}
 
     app.register_blueprint(exams_bp)
 
+    client = app.test_client()
+
+    with client.session_transaction() as stored:
+        stored["csrf_token"] = "test-token"
+
+    client.environ_base["HTTP_X_CSRF_TOKEN"] = "test-token"
+
     return {
         "app": app,
-        "client": app.test_client(),
+        "client": client,
         "owner": owner,
         "other": other,
         "subject": subject,
@@ -344,9 +351,7 @@ def test_edit_exam_template_preserves_input(exam_api):
 
 @pytest.fixture
 def exam_forms(exam_api):
-    exam_api["app"].config["SECRET_KEY"] = (
-        "test-only-exam-form-secret"
-    )
+    exam_api["client"].environ_base.pop("HTTP_X_CSRF_TOKEN", None)
     return exam_api
 
 
@@ -365,7 +370,7 @@ def get_form_token(data, action="edit"):
     assert response.status_code == 200
 
     with data["client"].session_transaction() as stored:
-        return stored["exam_form_csrf"]["token"]
+        return stored["csrf_token"]
 
 
 def test_edit_form_get(exam_forms):
@@ -461,7 +466,7 @@ def test_forms_reject_invalid_csrf(exam_forms, action, token):
         }
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 400
 
     exam = get_exam_by_id(
         exam_forms["exam"],
@@ -524,6 +529,9 @@ def test_csrf_token_cannot_cross_users(exam_forms):
         exam_forms["other"]
     )
 
+    with exam_forms["client"].session_transaction() as stored:
+        stored["csrf_token"] = "new-login-token"
+
     response = exam_forms["client"].post(
         form_url(
             exam_forms,
@@ -533,7 +541,7 @@ def test_csrf_token_cannot_cross_users(exam_forms):
         data={"csrf_token": token}
     )
 
-    assert response.status_code == 403
+    assert response.status_code == 400
 
     assert get_exam_by_id(
         exam_forms["other_exam"],
@@ -618,3 +626,29 @@ def test_study_data_empty_exam_list(exam_api):
 
     assert "No exams added yet." in html
     assert 'href="/api/exams/' not in html
+
+
+@pytest.mark.parametrize("method,path", [
+    ("POST", "/api/exams"),
+    ("PUT", "/api/exams/1"),
+    ("DELETE", "/api/exams/1"),
+])
+@pytest.mark.parametrize("token", ["", "invalid-token"])
+def test_exam_api_rejects_invalid_csrf(exam_api, method, path, token):
+    response = exam_api["client"].open(
+        path,
+        method=method,
+        headers={"X-CSRF-Token": token},
+        json={
+            "subject_id": exam_api["subject"],
+            "title": "Unauthorized",
+            "exam_date": "2099-06-30"
+        }
+    )
+
+    assert response.status_code == 400
+
+    exam = get_exam_by_id(
+        exam_api["exam"], user_id=exam_api["owner"]
+    )
+    assert exam["title"] == "Final Exam"

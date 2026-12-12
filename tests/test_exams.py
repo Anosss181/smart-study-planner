@@ -2,10 +2,10 @@
 import pytest
 
 from datetime import date, timedelta
-from flask import Flask
+from flask import Flask, g
 
 import database.db as db
-from database.operations import add_subject
+from database.operations import add_subject, add_user, get_user_by_id
 from routes.exams import exams_bp
 
 
@@ -18,17 +18,31 @@ def client(tmp_path, monkeypatch):
     db.init_db()
 
     app = Flask(__name__)
-    app.config["TESTING"] = True
+    app.config.update(
+        TESTING=True,
+        SECRET_KEY="test-only-secret",
+        TEST_USER_ID=add_user("Owner", "owner@example.com", "test_hash")
+    )
+
+    @app.before_request
+    def provide_test_identity():
+        g.user = get_user_by_id(app.config["TEST_USER_ID"])
+
     app.register_blueprint(exams_bp)
 
     with app.test_client() as client:
+        with client.session_transaction() as stored:
+            stored["csrf_token"] = "test-token"
+
+        client.environ_base["HTTP_X_CSRF_TOKEN"] = "test-token"
         yield client
 
 
 @pytest.fixture
 def subject_id(client):
     return add_subject(
-        "Software Engineering", "CSCI313"
+        "Software Engineering", "CSCI313",
+        user_id=client.application.config["TEST_USER_ID"]
     )
 
 

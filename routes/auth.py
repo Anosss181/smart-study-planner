@@ -37,9 +37,9 @@ def register():
         )
 
         if not compare_digest(
-            submitted_token,
-            session["csrf_token"]
-        ):
+            submitted_token.encode("utf-8"),
+            session["csrf_token"].encode("utf-8")
+         ):
             abort(400)
 
         form_data["username"] = request.form.get(

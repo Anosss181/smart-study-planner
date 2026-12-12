@@ -210,3 +210,97 @@ def lecture_details(lecture_id):
         return jsonify({"error": "Lecture not found"}), 404
 
     return jsonify(lecture)
+
+
+# Lecture HTML forms
+
+from flask import render_template, redirect, url_for, abort
+
+
+def show_lecture_form(lecture, deleting=False, error=None, status=200):
+    token = session.get("csrf_token")
+
+    if not isinstance(token, str) or not token:
+        abort(400)
+
+    endpoint = (
+        "lectures.confirm_lecture_deletion"
+        if deleting else "lectures.edit_lecture_form"
+    )
+
+    return render_template(
+        "lecture_form.html",
+        lecture=lecture,
+        deleting=deleting,
+        error=error,
+        csrf_token=token,
+        form_action=url_for(endpoint, lecture_id=lecture["id"])
+    ), status
+
+
+@lectures_bp.route("/lectures/<int:lecture_id>/edit", methods=["GET", "POST"])
+def edit_lecture_form(lecture_id):
+    if not 0 < lecture_id <= 2**63 - 1:
+        abort(404)
+
+    lecture = get_lecture_by_id(
+        lecture_id, user_id=g.user["id"]
+    )
+
+    if lecture is None:
+        abort(404)
+
+    if request.method != "POST":
+        return show_lecture_form(lecture)
+
+    try:
+        title = required_text(request.form, "title")
+        duration = int(request.form.get("duration", ""))
+
+        if not 0 < duration <= 2**63 - 1:
+            raise ValueError()
+
+    except (ValueError, KeyError):
+        return show_lecture_form(
+            lecture, error="Enter a valid title and duration.", status=400
+        )
+
+    if not update_lecture(
+        lecture_id, title, duration, user_id=g.user["id"]
+    ):
+        abort(404)
+
+    return redirect("/study-data", code=303)
+
+
+@lectures_bp.route("/lectures/<int:lecture_id>/delete", methods=["GET", "POST"])
+def confirm_lecture_deletion(lecture_id):
+    if not 0 < lecture_id <= 2**63 - 1:
+        abort(404)
+
+    lecture = get_lecture_by_id(
+        lecture_id, user_id=g.user["id"]
+    )
+
+    if lecture is None:
+        abort(404)
+
+    if request.method != "POST":
+        return show_lecture_form(lecture, deleting=True)
+
+    try:
+        affected = delete_lecture(
+            lecture_id, user_id=g.user["id"]
+        )
+    except LectureHasStudySessionsError:
+        return show_lecture_form(
+            lecture,
+            deleting=True,
+            error="Cannot delete a lecture with linked study sessions.",
+            status=409
+        )
+
+    if not affected:
+        abort(404)
+
+    return redirect("/study-data", code=303)

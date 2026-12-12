@@ -1,3 +1,4 @@
+from pathlib import Path
 
 import pytest
 from flask import Flask, g
@@ -18,7 +19,7 @@ def client(tmp_path, monkeypatch):
 
     db.init_db()
 
-    app = Flask(__name__)
+    app = Flask(__name__, template_folder=str(Path(__file__).resolve().parents[1] / "templates"))
     app.config.update(
         TESTING=True,
         SECRET_KEY="test-only-secret",
@@ -276,3 +277,105 @@ def test_linked_session_prevents_deletion(client, subject_id):
 
     assert client.delete(f"/api/lectures/{lecture}").status_code == 409
     assert client.get(f"/api/lectures/{lecture}").status_code == 200
+
+
+def test_edit_lecture_form(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+    response = client.get(f"/api/lectures/{lecture}/edit")
+
+    assert response.status_code == 200
+    assert b'value="Lecture 1"' in response.data
+    assert b'value="60"' in response.data
+
+
+def test_save_lecture_form(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+
+    response = client.post(
+        f"/api/lectures/{lecture}/edit",
+        headers={"X-CSRF-Token": ""},
+        data={"title": "Updated Lecture", "duration": "90",
+              "csrf_token": "test-token"}
+    )
+
+    assert response.status_code == 303
+
+    result = client.get(f"/api/lectures/{lecture}").get_json()
+    assert result["title"] == "Updated Lecture"
+    assert result["duration"] == 90
+
+
+@pytest.mark.parametrize("duration", ["0", "-1", "abc", "1.5"])
+def test_invalid_lecture_form(client, subject_id, duration):
+    lecture = create_lecture(client, subject_id)
+
+    response = client.post(
+        f"/api/lectures/{lecture}/edit",
+        data={"title": "Changed", "duration": duration}
+    )
+
+    assert response.status_code == 400
+    assert client.get(f"/api/lectures/{lecture}").get_json()["duration"] == 60
+
+
+def test_delete_confirmation(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+
+    response = client.get(f"/api/lectures/{lecture}/delete")
+    assert response.status_code == 200
+    assert b"Are you sure" in response.data
+    assert client.get(f"/api/lectures/{lecture}").status_code == 200
+
+    response = client.post(
+        f"/api/lectures/{lecture}/delete",
+        headers={"X-CSRF-Token": ""},
+        data={"csrf_token": "test-token"}
+    )
+
+    assert response.status_code == 303
+    assert client.get(f"/api/lectures/{lecture}").status_code == 404
+
+
+def test_delete_form_linked_session(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+    owner = client.application.config["TEST_USER_ID"]
+
+    add_study_session(
+        lecture, "2099-06-15", "09:00", "10:00",
+        user_id=owner
+    )
+
+    response = client.post(f"/api/lectures/{lecture}/delete")
+    assert response.status_code == 409
+    assert client.get(f"/api/lectures/{lecture}").status_code == 200
+
+
+@pytest.mark.parametrize("action", ["edit", "delete"])
+def test_form_requires_csrf(client, subject_id, action):
+    lecture = create_lecture(client, subject_id)
+
+    response = client.post(
+        f"/api/lectures/{lecture}/{action}",
+        headers={"X-CSRF-Token": ""},
+        data={"title": "Changed", "duration": "90"}
+    )
+
+    assert response.status_code == 400
+    assert client.get(f"/api/lectures/{lecture}").get_json()["title"] == "Lecture 1"
+
+
+@pytest.mark.parametrize("action", ["edit", "delete"])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_other_users_lecture_form_denied(client, action, method):
+    other = add_user("Other", "other@example.com", "test_hash")
+    subject = add_subject("Private", "PRIVATE", user_id=other)
+    lecture = add_lecture(subject, "Private Lecture", 60, user_id=other)
+
+    response = client.open(
+        f"/api/lectures/{lecture}/{action}",
+        method=method,
+        data={"title": "Changed", "duration": "90"}
+    )
+
+    assert response.status_code == 404
+    assert get_lecture_by_id(lecture, user_id=other)["title"] == "Private Lecture"

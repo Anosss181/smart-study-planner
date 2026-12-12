@@ -3,7 +3,12 @@
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+
+    <meta name="viewport"
+          content="width=device-width, initial-scale=1.0">
+
+    <meta name="csrf-token"
+          content="{{ session.get('csrf_token', '') }}">
 
     <title>{% block title %}Smart Study Planner{% endblock %}</title>
 
@@ -20,17 +25,46 @@
         id="sidebarToggle"
         aria-label="Toggle navigation"
         aria-expanded="false">
-    ☰
+    &#9776;
 </button>
 
 <div class="sidebar" id="sidebar">
+
     <h3>Study Planner</h3>
+
+    {% if g.user %}
+        <div class="sidebar-user">
+            <span class="sidebar-user-label">
+                Signed in as
+            </span>
+
+            <strong>{{ g.user.username }}</strong>
+        </div>
+    {% endif %}
 
     <a href="/dashboard">Dashboard</a>
     <a href="/courses">My Courses</a>
-    <a href="/study-data">Lectures & Exams</a>
+    <a href="/study-data">Lectures &amp; Exams</a>
     <a href="/availability">Availability</a>
     <a href="/schedule">Study Schedule</a>
+
+    {% if g.user %}
+        <form method="POST"
+              action="{{ url_for('auth.logout') }}"
+              class="sidebar-logout">
+
+            <input type="hidden"
+                   name="csrf_token"
+                   value="{{ session.csrf_token }}">
+
+            <button type="submit"
+                    class="logout-button">
+                Logout
+            </button>
+
+        </form>
+    {% endif %}
+
 </div>
 
 <div class="sidebar-overlay" id="sidebarOverlay"></div>

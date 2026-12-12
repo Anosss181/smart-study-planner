@@ -264,3 +264,89 @@ def delete_study_session(session_id):
         "DELETE FROM study_sessions WHERE id = ?",
         (session_id,)
     )
+def get_study_hours():
+    sessions = execute_read(
+        """
+        SELECT
+            COALESCE(SUM(
+                (CAST(substr(end_time, 1, 2) AS INTEGER) * 60
+                + CAST(substr(end_time, 4, 2) AS INTEGER))
+                -
+                (CAST(substr(start_time, 1, 2) AS INTEGER) * 60
+                + CAST(substr(start_time, 4, 2) AS INTEGER))
+            ), 0) AS total_minutes,
+
+            COALESCE(SUM(
+                CASE WHEN is_completed = 1 THEN
+                    (CAST(substr(end_time, 1, 2) AS INTEGER) * 60
+                    + CAST(substr(end_time, 4, 2) AS INTEGER))
+                    -
+                    (CAST(substr(start_time, 1, 2) AS INTEGER) * 60
+                    + CAST(substr(start_time, 4, 2) AS INTEGER))
+                ELSE 0 END
+            ), 0) AS completed_minutes
+
+        FROM study_sessions
+        """
+    )
+
+    total_minutes = sessions[0]["total_minutes"]
+    completed_minutes = sessions[0]["completed_minutes"]
+
+    return {
+        "total_hours": round(total_minutes / 60, 2),
+        "completed_hours": round(completed_minutes / 60, 2),
+        "remaining_hours": round(
+            (total_minutes - completed_minutes) / 60, 2
+        )
+    }
+
+def get_session_statistics():
+    sessions = execute_read(
+        """
+        SELECT
+            COUNT(*) AS total_sessions,
+            COUNT(CASE WHEN is_completed = 1 THEN 1 END)
+                AS completed_sessions,
+            COUNT(CASE WHEN is_completed = 0 THEN 1 END)
+                AS incomplete_sessions
+        FROM study_sessions
+        """
+    )
+
+    return {
+        "total_sessions": sessions[0]["total_sessions"],
+        "completed_sessions": sessions[0]["completed_sessions"],
+        "incomplete_sessions": sessions[0]["incomplete_sessions"]
+    }
+
+def get_course_progress():
+    return execute_read(
+        """
+        SELECT
+            subjects.id AS subject_id,
+            subjects.name AS subject_name,
+            COUNT(study_sessions.id) AS total_sessions,
+            SUM(
+                CASE WHEN study_sessions.is_completed = 1
+                THEN 1 ELSE 0 END
+            ) AS completed_sessions,
+            CASE
+                WHEN COUNT(study_sessions.id) = 0 THEN 0
+                ELSE ROUND(
+                    100.0 * SUM(
+                        CASE WHEN study_sessions.is_completed = 1
+                        THEN 1 ELSE 0 END
+                    ) / COUNT(study_sessions.id),
+                    2
+                )
+            END AS progress_percentage
+        FROM subjects
+        LEFT JOIN lectures
+            ON subjects.id = lectures.subject_id
+        LEFT JOIN study_sessions
+            ON lectures.id = study_sessions.lecture_id
+        GROUP BY subjects.id, subjects.name
+        ORDER BY subjects.name
+        """
+    )

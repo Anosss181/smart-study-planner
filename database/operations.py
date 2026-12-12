@@ -281,8 +281,55 @@ def get_upcoming_exams(*, user_id):
     )
 
 
-def update_exam(exam_id, title, exam_date, *, user_id):
+def _validate_exam_identity(exam_id, user_id):
     validate_user_id(user_id)
+
+    if user_id > 9223372036854775807:
+        raise ValueError("Invalid user ID.")
+
+    if (
+        type(exam_id) is not int
+        or not 0 < exam_id <= 9223372036854775807
+    ):
+        raise ValueError("Invalid exam ID.")
+
+
+def get_exam_by_id(exam_id, *, user_id):
+    _validate_exam_identity(exam_id, user_id)
+
+    exams = execute_read(
+        """SELECT exams.*, subjects.name AS subject_name
+           FROM exams
+           JOIN subjects
+               ON exams.subject_id = subjects.id
+           WHERE exams.id = ?
+               AND subjects.user_id = ?""",
+        (exam_id, user_id)
+    )
+
+    return exams[0] if exams else None
+
+
+def update_exam(exam_id, title, exam_date, *, user_id):
+    from datetime import date
+
+    _validate_exam_identity(exam_id, user_id)
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Exam title is required.")
+
+    title = title.strip()
+
+    if not isinstance(exam_date, str):
+        raise ValueError("Invalid exam date.")
+
+    try:
+        parsed_date = date.fromisoformat(exam_date)
+    except ValueError:
+        raise ValueError("Invalid exam date.") from None
+
+    if parsed_date.isoformat() != exam_date:
+        raise ValueError("Exam date must use YYYY-MM-DD.")
 
     return _execute_exam_update(
         """UPDATE exams
@@ -297,7 +344,7 @@ def update_exam(exam_id, title, exam_date, *, user_id):
 
 
 def delete_exam(exam_id, *, user_id):
-    validate_user_id(user_id)
+    _validate_exam_identity(exam_id, user_id)
 
     return _execute_exam_update(
         """DELETE FROM exams

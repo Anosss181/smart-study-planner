@@ -1,0 +1,79 @@
+from flask import (
+    Blueprint,
+    render_template,
+    request,
+    session,
+    redirect,
+    url_for,
+    abort
+)
+
+from secrets import token_urlsafe, compare_digest
+
+from services.auth_service import register_user
+
+
+auth_bp = Blueprint("auth", __name__)
+
+
+@auth_bp.route("/register", methods=["GET", "POST"])
+def register():
+
+    errors = {}
+    form_data = {
+        "username": "",
+        "email": ""
+    }
+
+    if "csrf_token" not in session:
+        session["csrf_token"] = token_urlsafe(32)
+
+    if request.method == "POST":
+
+        submitted_token = request.form.get(
+            "csrf_token", ""
+        )
+
+        if not compare_digest(
+            submitted_token,
+            session["csrf_token"]
+        ):
+            abort(400)
+
+        form_data["username"] = request.form.get(
+            "username", ""
+        ).strip()
+
+        form_data["email"] = request.form.get(
+            "email", ""
+        ).strip().lower()
+
+        password = request.form.get(
+            "password", ""
+        )
+
+        confirm_password = request.form.get(
+            "confirm_password", ""
+        )
+
+        user_id, errors = register_user(
+            form_data["username"],
+            form_data["email"],
+            password,
+            confirm_password
+        )
+
+        if user_id is not None:
+            session.pop("csrf_token", None)
+
+            return redirect(
+                url_for("auth.register", success=1)
+            )
+
+    return render_template(
+        "register.html",
+        errors=errors,
+        form_data=form_data,
+        csrf_token=session["csrf_token"],
+        success=request.args.get("success") == "1"
+    )

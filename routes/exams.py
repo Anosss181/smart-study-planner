@@ -1,7 +1,14 @@
 import sqlite3
 from datetime import date
 
-from flask import Blueprint, request, jsonify, g
+from secrets import token_urlsafe
+from hmac import compare_digest
+
+from flask import (
+    Blueprint, request, jsonify, g,
+    render_template, redirect, url_for,
+    session, abort, current_app
+)
 
 from database.operations import (
     add_exam,
@@ -235,3 +242,146 @@ def remove_exam(exam_id):
     return jsonify({
         "message": "Exam deleted successfully"
     })
+
+
+# =========================
+# Exam HTML Form Protection
+# =========================
+
+def exam_form_token():
+    if not current_app.secret_key:
+        abort(503)
+
+    stored = session.get("exam_form_csrf")
+
+    if (
+        not isinstance(stored, dict)
+        or stored.get("user_id") != g.user_id
+        or not isinstance(stored.get("token"), str)
+    ):
+        stored = {
+            "user_id": g.user_id,
+            "token": token_urlsafe(32)
+        }
+        session["exam_form_csrf"] = stored
+
+    return stored["token"]
+
+
+def verify_exam_form_token():
+    if not current_app.secret_key:
+        abort(503)
+
+    stored = session.get("exam_form_csrf")
+    supplied = request.form.get("csrf_token", "")
+
+    if (
+        not isinstance(stored, dict)
+        or stored.get("user_id") != g.user_id
+        or not isinstance(stored.get("token"), str)
+        or not supplied.isascii()
+        or not compare_digest(stored["token"], supplied)
+    ):
+        abort(403)
+
+
+# =========================
+# Exam HTML Edit Form
+# =========================
+
+@exams_bp.route(
+    "/exams/<int:exam_id>/edit",
+    methods=["GET", "POST"]
+)
+def edit_exam_form(exam_id):
+    if not valid_exam_id(exam_id):
+        return exam_not_found()
+
+    exam = get_exam_by_id(
+        exam_id,
+        user_id=g.user_id
+    )
+
+    if exam is None:
+        return exam_not_found()
+
+    def show_form(error=None, status=200):
+        return render_template(
+            "edit_exam.html",
+            exam=exam,
+            error=error,
+            form_action=url_for(
+                "exams.edit_exam_form",
+                exam_id=exam_id
+            ),
+            cancel_url="/study-data",
+            csrf_token=exam_form_token()
+        ), status
+
+    if request.method == "GET":
+        return show_form()
+
+    verify_exam_form_token()
+
+    try:
+        title = required_text(request.form, "title")
+        exam_date = validate_date(
+            request.form.get("exam_date")
+        )
+    except (ValueError, KeyError):
+        return show_form(
+            "Please enter a valid exam title and date.",
+            400
+        )
+
+    affected = update_exam(
+        exam_id,
+        title,
+        exam_date,
+        user_id=g.user_id
+    )
+
+    if affected == 0:
+        return exam_not_found()
+
+    return redirect("/study-data", code=303)
+
+
+# =========================
+# Exam Deletion Confirmation
+# =========================
+
+@exams_bp.route(
+    "/exams/<int:exam_id>/delete",
+    methods=["GET", "POST"]
+)
+def confirm_exam_deletion(exam_id):
+    if not valid_exam_id(exam_id):
+        return exam_not_found()
+
+    exam = get_exam_by_id(
+        exam_id,
+        user_id=g.user_id
+    )
+
+    if exam is None:
+        return exam_not_found()
+
+    if request.method == "GET":
+        return render_template(
+            "confirm_delete_exam.html",
+            exam=exam,
+            csrf_token=exam_form_token()
+        )
+
+    verify_exam_form_token()
+
+    affected = delete_exam(
+        exam_id,
+        user_id=g.user_id
+    )
+
+    if affected == 0:
+        return exam_not_found()
+
+    return redirect("/study-data", code=303)

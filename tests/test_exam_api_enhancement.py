@@ -336,3 +336,206 @@ def test_edit_exam_template_preserves_input(exam_api):
     assert 'value="My Updated Exam"' in html
     assert 'value="2099-06-27"' in html
     assert "Invalid exam information" in html
+
+
+# =========================
+# Exam HTML Form Tests
+# =========================
+
+@pytest.fixture
+def exam_forms(exam_api):
+    exam_api["app"].config["SECRET_KEY"] = (
+        "test-only-exam-form-secret"
+    )
+    return exam_api
+
+
+def form_url(data, action, exam_id=None):
+    if exam_id is None:
+        exam_id = data["exam"]
+
+    return f"/api/exams/{exam_id}/{action}"
+
+
+def get_form_token(data, action="edit"):
+    response = data["client"].get(
+        form_url(data, action)
+    )
+
+    assert response.status_code == 200
+
+    with data["client"].session_transaction() as stored:
+        return stored["exam_form_csrf"]["token"]
+
+
+def test_edit_form_get(exam_forms):
+    response = exam_forms["client"].get(
+        form_url(exam_forms, "edit")
+    )
+
+    assert response.status_code == 200
+    assert b'value="Final Exam"' in response.data
+    assert b'name="csrf_token"' in response.data
+
+
+def test_edit_form_save(exam_forms):
+    token = get_form_token(exam_forms)
+
+    response = exam_forms["client"].post(
+        form_url(exam_forms, "edit"),
+        data={
+            "title": "Updated Through Form",
+            "exam_date": "2099-06-27",
+            "csrf_token": token
+        }
+    )
+
+    assert response.status_code == 303
+    assert response.headers["Location"] == "/study-data"
+
+    exam = get_exam_by_id(
+        exam_forms["exam"],
+        user_id=exam_forms["owner"]
+    )
+
+    assert exam["title"] == "Updated Through Form"
+    assert exam["exam_date"] == "2099-06-27"
+
+
+def test_edit_form_invalid_date(exam_forms):
+    token = get_form_token(exam_forms)
+
+    response = exam_forms["client"].post(
+        form_url(exam_forms, "edit"),
+        data={
+            "title": "Invalid Update",
+            "exam_date": "2099-02-30",
+            "csrf_token": token
+        }
+    )
+
+    assert response.status_code == 400
+    assert b"Invalid Update" in response.data
+
+    exam = get_exam_by_id(
+        exam_forms["exam"],
+        user_id=exam_forms["owner"]
+    )
+
+    assert exam["title"] == "Final Exam"
+
+
+@pytest.mark.parametrize("action", ["edit", "delete"])
+@pytest.mark.parametrize("method", ["GET", "POST"])
+def test_other_users_forms_denied(exam_forms, action, method):
+    token = get_form_token(exam_forms)
+
+    response = exam_forms["client"].open(
+        form_url(
+            exam_forms,
+            action,
+            exam_forms["other_exam"]
+        ),
+        method=method,
+        data={
+            "title": "Unauthorized",
+            "exam_date": "2099-06-30",
+            "csrf_token": token
+        }
+    )
+
+    assert response.status_code == 404
+
+
+@pytest.mark.parametrize("action", ["edit", "delete"])
+@pytest.mark.parametrize("token", ["", "incorrect-token"])
+def test_forms_reject_invalid_csrf(exam_forms, action, token):
+    get_form_token(exam_forms, action)
+
+    response = exam_forms["client"].post(
+        form_url(exam_forms, action),
+        data={
+            "title": "Unauthorized Update",
+            "exam_date": "2099-06-30",
+            "csrf_token": token
+        }
+    )
+
+    assert response.status_code == 403
+
+    exam = get_exam_by_id(
+        exam_forms["exam"],
+        user_id=exam_forms["owner"]
+    )
+
+    assert exam["title"] == "Final Exam"
+
+
+def test_delete_confirmation_does_not_delete(exam_forms):
+    response = exam_forms["client"].get(
+        form_url(exam_forms, "delete")
+    )
+
+    assert response.status_code == 200
+    assert b"Confirm Deletion" in response.data
+
+    assert get_exam_by_id(
+        exam_forms["exam"],
+        user_id=exam_forms["owner"]
+    ) is not None
+
+
+def test_confirmed_deletion(exam_forms):
+    token = get_form_token(exam_forms, "delete")
+
+    response = exam_forms["client"].post(
+        form_url(exam_forms, "delete"),
+        data={"csrf_token": token}
+    )
+
+    assert response.status_code == 303
+
+    assert get_exam_by_id(
+        exam_forms["exam"],
+        user_id=exam_forms["owner"]
+    ) is None
+
+    assert get_exam_by_id(
+        exam_forms["other_exam"],
+        user_id=exam_forms["other"]
+    ) is not None
+
+
+@pytest.mark.parametrize("action", ["edit", "delete"])
+def test_forms_require_authentication(exam_forms, action):
+    exam_forms["app"].config["TEST_USER_ID"] = None
+
+    response = exam_forms["client"].get(
+        form_url(exam_forms, action)
+    )
+
+    assert response.status_code == 401
+
+
+def test_csrf_token_cannot_cross_users(exam_forms):
+    token = get_form_token(exam_forms)
+
+    exam_forms["app"].config["TEST_USER_ID"] = (
+        exam_forms["other"]
+    )
+
+    response = exam_forms["client"].post(
+        form_url(
+            exam_forms,
+            "delete",
+            exam_forms["other_exam"]
+        ),
+        data={"csrf_token": token}
+    )
+
+    assert response.status_code == 403
+
+    assert get_exam_by_id(
+        exam_forms["other_exam"],
+        user_id=exam_forms["other"]
+    ) is not None

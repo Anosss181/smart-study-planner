@@ -48,14 +48,12 @@
     <a href="/availability">Availability</a>
     <a href="/schedule">Study Schedule</a>
 
-    {% if g.user %}
-        <form method="POST"
-              action="{{ url_for('auth.logout') }}"
-              class="sidebar-logout">
+{% if g.user %}            action="{{ url_for('auth.logout') }}"
+            class="sidebar-logout">
 
             <input type="hidden"
-                   name="csrf_token"
-                   value="{{ session.csrf_token }}">
+                name="csrf_token"
+                value="{{ session.csrf_token }}">
 
             <button type="submit"
                     class="logout-button">

@@ -379,3 +379,63 @@ def test_other_users_lecture_form_denied(client, action, method):
 
     assert response.status_code == 404
     assert get_lecture_by_id(lecture, user_id=other)["title"] == "Private Lecture"
+
+
+def render_study_data(client, lectures):
+    from flask import render_template
+
+    app = client.application
+
+    with app.test_request_context():
+        return render_template(
+            "study_data.html",
+            lectures=lectures,
+            subjects=[],
+            exams=[],
+            availability=[],
+            error=None
+        )
+
+
+@pytest.fixture
+def navigation_client(client):
+    endpoints = {
+        "study_data.create_lecture": "/lectures/add",
+        "study_data.create_exam": "/exams/add",
+        "study_data.create_availability": "/availability/add",
+        "schedule.show_schedule": "/schedule",
+    }
+
+    # Test-only URL rules; no production routes are modified.
+    app = client.application
+
+    # Register rules before the first request.
+    for endpoint, url in endpoints.items():
+        app.add_url_rule(
+            url, endpoint=endpoint, view_func=lambda: ""
+        )
+
+    return client
+
+
+def test_lecture_navigation_links(navigation_client, subject_id):
+    client = navigation_client
+    lecture_id = create_lecture(client, subject_id)
+    second_id = create_lecture(client, subject_id)
+
+    lectures = client.get("/api/lectures").get_json()
+    html = render_study_data(client, lectures)
+
+    for item in (lecture_id, second_id):
+        assert f'href="/api/lectures/{item}/edit"' in html
+        assert f'href="/api/lectures/{item}/delete"' in html
+
+    assert "My Exams" in html
+    assert "My Available Times" in html
+
+
+def test_empty_lecture_navigation(navigation_client):
+    html = render_study_data(navigation_client, [])
+
+    assert "No lectures added yet." in html
+    assert 'href="/api/lectures/' not in html

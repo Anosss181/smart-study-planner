@@ -164,8 +164,15 @@
 
         </form>
 
-    </section>
+<p class="auth-switch">
+    Already have an account?
 
+    <a href="{{ url_for('auth.login') }}">
+        Login
+    </a>
+</p>
+
+</section>
     <footer class="auth-footer">
         Smart Study Planner
     </footer>

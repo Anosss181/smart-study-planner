@@ -51,3 +51,25 @@ def validate_registration(
         )
 
     return errors
+
+
+
+
+def validate_login(email, password):
+    errors = {}
+
+    email = email.strip().lower()
+
+    if not email:
+        errors["email"] = "Email is required."
+    elif len(email) > 254 or not re.fullmatch(
+        r"[^@\s]+@[^@\s]+\.[^@\s]+", email
+    ):
+        errors["email"] = "Enter a valid email address."
+
+    if not password:
+        errors["password"] = "Password is required."
+    elif len(password) > 128:
+        errors["password"] = "Invalid password."
+
+    return errors

@@ -1,14 +1,19 @@
 import sqlite3
 
-from werkzeug.security import generate_password_hash
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
 
 from database.operations import (
     add_user,
     get_user_by_email
 )
 
-from utils.auth_validation import validate_registration
-
+from utils.auth_validation import (
+    validate_registration,
+    validate_login
+)
 
 def register_user(
     username,
@@ -54,3 +59,23 @@ def register_user(
         raise
 
     return user_id, {}
+
+
+def authenticate_user(email, password):
+    email = email.strip().lower()
+
+    errors = validate_login(email, password)
+
+    if errors:
+        return None, errors
+
+    user = get_user_by_email(email)
+
+    if user is None or not check_password_hash(
+        user["password_hash"], password
+    ):
+        return None, {
+            "login": "Invalid email or password."
+        }
+
+    return user["id"], {}

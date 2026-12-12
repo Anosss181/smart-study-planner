@@ -126,3 +126,22 @@ body {
         font-size: 22px;
     }
 }
+
+.auth-switch {
+    margin-top: 22px;
+    margin-bottom: 0;
+    text-align: center;
+    font-size: 14px;
+    color: #777;
+}
+
+.auth-switch a {
+    color: #6555a5;
+    font-weight: 600;
+    text-decoration: none;
+}
+
+.auth-switch a:hover {
+    color: #514b79;
+    text-decoration: underline;
+}

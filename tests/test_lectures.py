@@ -1,9 +1,12 @@
 
 import pytest
-from flask import Flask
+from flask import Flask, g
 
 import database.db as db
-from database.operations import add_subject
+from database.operations import (
+    add_subject, add_user, get_user_by_id,
+    add_lecture, add_study_session, get_lecture_by_id
+)
 from routes.lectures import lectures_bp
 
 
@@ -16,17 +19,32 @@ def client(tmp_path, monkeypatch):
     db.init_db()
 
     app = Flask(__name__)
-    app.config["TESTING"] = True
+    app.config.update(
+        TESTING=True,
+        SECRET_KEY="test-only-secret",
+        TEST_USER_ID=add_user("Owner", "owner@example.com", "test_hash")
+    )
+
+    @app.before_request
+    def test_identity():
+        user_id = app.config["TEST_USER_ID"]
+        g.user = get_user_by_id(user_id) if user_id else None
+
     app.register_blueprint(lectures_bp)
 
     with app.test_client() as client:
+        with client.session_transaction() as session:
+            session["csrf_token"] = "test-token"
+
+        client.environ_base["HTTP_X_CSRF_TOKEN"] = "test-token"
         yield client
 
 
 @pytest.fixture
 def subject_id(client):
     return add_subject(
-        "Software Engineering", "CSCI313"
+        "Software Engineering", "CSCI313",
+        user_id=client.application.config["TEST_USER_ID"]
     )
 
 
@@ -60,7 +78,7 @@ def test_get_lectures(client, subject_id):
 
 
 def test_filter_lectures_by_subject(client, subject_id):
-    second_subject = add_subject("Database", "CSCI305")
+    second_subject = add_subject("Database", "CSCI305", user_id=client.application.config["TEST_USER_ID"])
 
     create_lecture(client, subject_id)
     create_lecture(client, second_subject)
@@ -204,3 +222,57 @@ def test_invalid_subject_id(client, invalid_subject_id):
 
     assert response.status_code == 400
     assert client.get("/api/lectures").get_json() == []
+
+def test_lecture_details(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+    response = client.get(f"/api/lectures/{lecture}")
+    assert response.status_code == 200
+    assert response.get_json()["title"] == "Lecture 1"
+
+
+def test_authentication_required(client):
+    client.application.config["TEST_USER_ID"] = None
+    assert client.get("/api/lectures").status_code == 401
+
+
+def test_invalid_csrf(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+
+    response = client.delete(
+        f"/api/lectures/{lecture}",
+        headers={"X-CSRF-Token": "invalid"}
+    )
+
+    assert response.status_code == 400
+    assert client.get(f"/api/lectures/{lecture}").status_code == 200
+
+
+@pytest.mark.parametrize("method,suffix", [
+    ("GET", ""), ("PUT", ""), ("DELETE", ""), ("PATCH", "/complete")
+])
+def test_other_users_lecture_denied(client, method, suffix):
+    other = add_user("Other", "other@example.com", "test_hash")
+    subject = add_subject("Private Course", "PRIVATE", user_id=other)
+    lecture = add_lecture(subject, "Private Lecture", 60, user_id=other)
+
+    response = client.open(
+        f"/api/lectures/{lecture}{suffix}",
+        method=method,
+        json={"title": "Changed", "duration": 90, "user_id": other}
+    )
+
+    assert response.status_code == 404
+    assert get_lecture_by_id(lecture, user_id=other)["title"] == "Private Lecture"
+
+
+def test_linked_session_prevents_deletion(client, subject_id):
+    lecture = create_lecture(client, subject_id)
+    owner = client.application.config["TEST_USER_ID"]
+
+    add_study_session(
+        lecture, "2099-06-15", "09:00", "10:00",
+        user_id=owner
+    )
+
+    assert client.delete(f"/api/lectures/{lecture}").status_code == 409
+    assert client.get(f"/api/lectures/{lecture}").status_code == 200

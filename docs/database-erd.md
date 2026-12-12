@@ -1,20 +1,26 @@
-
-# Smart Study Planner — Database ER Diagram
+# Smart Study Planner - Database ER Diagram
 
 ## 1. Overview
 
-The Smart Study Planner uses SQLite as its database engine
-to store and manage academic information, student availability,
-and personalized study schedules.
+The Smart Study Planner uses SQLite to store academic information,
+student availability, user accounts, and personalized study schedules.
 
-The database consists of six main tables:
+Phase 2 extends the original single-user database into a multi-user
+database architecture.
 
+> Implementation status: This document describes the Phase 2 database
+> schema implemented in Draft PR #78 (Issue #46).
+> Application integration and final merge are still pending.
+
+The Phase 2 database contains seven main tables:
+
+- Users
 - Subjects
 - Lectures
 - Exams
 - Availability
-- Study Sessions
 - Weekly Availability
+- Study Sessions
 
 ## 2. Entity Relationship Diagram (ERD)
 
@@ -30,7 +36,7 @@ The database consists of six main tables:
         "secondaryTextColor": "#1E293B",
         "tertiaryColor": "#CCFBF1",
         "tertiaryTextColor": "#1E293B",
-        "lineColor": "#2DD4BF",
+        "lineColor": "#0F766E",
         "textColor": "#1E293B",
         "mainBkg": "#F1F5F9",
         "attributeBackgroundColorOdd": "#F1F5F9",
@@ -42,14 +48,26 @@ The database consists of six main tables:
 
 erDiagram
 
+    USERS ||--o{ SUBJECTS : owns
+    USERS ||--o{ AVAILABILITY : defines
+    USERS ||--o{ WEEKLY_AVAILABILITY : defines
+
     SUBJECTS ||--o{ LECTURES : contains
     SUBJECTS ||--o{ EXAMS : has
     LECTURES ||--o{ STUDY_SESSIONS : scheduled_in
 
+    USERS {
+        INTEGER id PK
+        TEXT username
+        TEXT email UK
+        TEXT password_hash
+    }
+
     SUBJECTS {
         INTEGER id PK
+        INTEGER user_id FK
         TEXT name
-        TEXT code UK
+        TEXT code "Unique per user when provided"
     }
 
     LECTURES {
@@ -69,6 +87,7 @@ erDiagram
 
     AVAILABILITY {
         INTEGER id PK
+        INTEGER user_id FK
         TEXT study_date
         TEXT start_time
         TEXT end_time
@@ -76,6 +95,7 @@ erDiagram
 
     WEEKLY_AVAILABILITY {
         INTEGER id PK
+        INTEGER user_id FK
         TEXT day
         TEXT start_time
         TEXT end_time
@@ -91,56 +111,94 @@ erDiagram
     }
 ```
 
+**Legend**
+
+- PK: Primary Key.
+- FK: Foreign Key.
+- UK: Unique Key.
+- Each relationship represents one parent to zero or more children.
+
+The subjects table uses a composite unique constraint on
+(user_id, code). Neither column is independently unique.
+
 ## 3. Database Tables
 
 | Table | Description |
 |---|---|
-| subjects | Stores academic subjects and course codes. |
-| lectures | Stores lectures, study durations, and completion status. |
+| users | Stores user accounts, unique email addresses, and password hashes. |
+| subjects | Stores user-owned academic subjects and course codes. |
+| lectures | Stores lecture titles, study durations, and completion status. |
 | exams | Stores exam titles and academic deadlines. |
-| availability | Stores available study time slots. |
-| study_sessions | Stores scheduled study sessions and completion status. |
-| weekly_availability | Stores recurring weekly study availability by weekday and time range. |
+| availability | Stores user-owned date-specific study time slots. |
+| weekly_availability | Stores user-owned recurring weekly study availability. |
+| study_sessions | Stores scheduled lecture sessions and completion status. |
 
 ## 4. Database Relationships
 
-| Parent Table | Child Table | Relationship | Foreign Key |
+| Parent Table | Child Table | Cardinality | Foreign Key |
 |---|---|---|---|
+| users | subjects | One-to-Many | user_id |
+| users | availability | One-to-Many | user_id |
+| users | weekly_availability | One-to-Many | user_id |
 | subjects | lectures | One-to-Many | subject_id |
 | subjects | exams | One-to-Many | subject_id |
 | lectures | study_sessions | One-to-Many | lecture_id |
 
 ### Relationship Explanation
 
-- One subject can contain multiple lectures.
-- One subject can have multiple exams.
-- One lecture can have multiple study sessions.
-- Each lecture belongs to exactly one subject.
-- Each exam belongs to exactly one subject.
-- Each study session belongs to exactly one lecture.
+- One user can own zero or more subjects.
+- One user can define zero or more availability records.
+- One user can define zero or more weekly availability records.
+- One subject can contain zero or more lectures.
+- One subject can contain zero or more exams.
+- One lecture can have zero or more study sessions.
+- Every child record belongs to exactly one parent record.
 
-The availability and weekly_availability tables are
-independent because they do not contain any foreign keys.
+## 5. User Ownership and Data Isolation
 
-The availability table stores date-specific study time slots.
+### Direct Ownership
 
-The weekly_availability table stores recurring weekday-based
-time slots used by the scheduling algorithm.
+The following tables contain an explicit user_id foreign key:
 
-The current implementation uses a shared single-user database
-without user accounts or user-specific data isolation.
+- subjects
+- availability
+- weekly_availability
 
-## 5. Database Constraints
+### Indirect Ownership
 
-The database implements the following constraints to maintain
-data consistency and integrity:
+The following tables inherit ownership through existing relationships:
 
-- Primary keys uniquely identify records.
+| Table | Ownership Path |
+|---|---|
+| lectures | lectures -> subjects -> users |
+| exams | exams -> subjects -> users |
+| study_sessions | study_sessions -> lectures -> subjects -> users |
+
+This design avoids storing redundant user identifiers in dependent tables.
+
+Database operations require an explicit user_id argument to scope
+academic reads, updates, and deletions.
+
+Ownership-aware joins and conditions prevent database operations
+from accessing or modifying another user's academic records.
+
+Application-level authentication must provide a verified user identity.
+The database schema alone does not enforce request-level authorization.
+
+## 6. Database Constraints
+
+The database implements the following integrity constraints:
+
+- Every table has an INTEGER primary key with AUTOINCREMENT.
 - Foreign keys enforce referential integrity.
-- Subject codes must be unique when provided.
-- Required fields cannot contain NULL values.
+- User email addresses must be unique, using NOCASE collation.
+- Usernames and password hashes cannot be NULL.
+- Subject codes are unique per user when provided.
+- The subjects table enforces UNIQUE (user_id, code).
+- Required fields and foreign keys cannot contain NULL values.
 - Lecture duration must be greater than zero.
-- Completion status must be either 0 or 1.
+- Lecture and study session completion values must be 0 or 1.
+- Completion status defaults to 0.
 - End time must be greater than start time.
 - Weekly availability days must be valid weekday names.
 
@@ -148,49 +206,112 @@ Dates are expected to use the YYYY-MM-DD format.
 
 Times are expected to use the HH:MM format.
 
-Calendar date and clock time validity require application-level
-validation. The current database schema does not fully enforce
-these formats.
+Calendar validity, time format, non-empty text, and password hashing
+require appropriate application-level validation.
 
-## 6. Database Indexes
+The schema does not enable automatic cascading deletion.
+Referenced parent records cannot be deleted while dependent records
+remain, with foreign key enforcement enabled.
 
-| Index | Table | Column |
+## 7. Database Indexes
+
+| Index | Table | Columns |
 |---|---|---|
+| idx_subjects_user | subjects | user_id |
 | idx_lectures_subject | lectures | subject_id |
 | idx_exams_subject | exams | subject_id |
 | idx_exams_date | exams | exam_date |
 | idx_sessions_lecture | study_sessions | lecture_id |
+| idx_availability_user_date | availability | user_id, study_date |
+| idx_weekly_availability_user_day | weekly_availability | user_id, day |
 
-These indexes improve the performance of commonly used
-database queries and relationships.
+These seven explicitly declared indexes support ownership filtering,
+foreign key lookups, date filtering, and scheduling queries.
 
-## 7. Design and Color Palette
+SQLite also creates internal indexes for unique constraints.
 
-The ER diagram follows the 60-30-10 UI/UX color principle.
+## 8. Database Migration
 
-| Percentage | Color | HEX Code | Purpose |
+Phase 2 includes a versioned migration from the original six-table
+database to the new seven-table database.
+
+The migration implementation:
+
+- Introduces the users table.
+- Adds user ownership to existing academic data.
+- Requires explicit ownership assignment for non-empty legacy databases.
+- Preserves existing academic records and primary key values.
+- Preserves relationships and AUTOINCREMENT sequences.
+- Recreates the required database indexes.
+- Uses a transaction to prevent partially applied migrations.
+- Rolls back changes when migration fails.
+- Performs database integrity and foreign key checks.
+- Prevents repeated migration through schema versioning.
+
+| Property | Value |
+|---|---|
+| Legacy Schema Version | 0 |
+| Phase 2 Schema Version | 1 |
+| Version Tracking | PRAGMA user_version |
+| Migration Implementation | database/db.py |
+| Schema Definition | database/schema.sql |
+
+Deployment of migrated data requires an agreed legacy ownership policy.
+
+## 9. Phase 1 and Phase 2 Comparison
+
+| Component | Phase 1 | Phase 2 |
+|---|---|---|
+| Database Engine | SQLite | SQLite |
+| Architecture | Single-user | Multi-user |
+| Tables | 6 | 7 |
+| Primary Keys | 6 | 7 |
+| Foreign Key Relationships | 3 | 6 |
+| Explicit Indexes | 4 | 7 |
+| User Accounts | No | Supported by database |
+| User Ownership | No | Direct and indirect |
+| Subject Code Uniqueness | Global | Per user |
+| Password Hash Storage | No | Yes |
+| Schema Versioning | No | Yes |
+| Versioned Migration | No | Yes |
+| Transactional Migration Rollback | No | Yes |
+
+## 10. Design and Color Palette
+
+The diagram retains the 60-30-10 UI/UX color design principle
+introduced during Phase 1.
+
+| Proportion | Color | HEX Code | Purpose |
 |---|---|---|---|
 | 60% | Light Slate | #F1F5F9 | Main table backgrounds |
 | 30% | Dark Slate | #1E293B | Text and table borders |
-| 10% | Teal | #2DD4BF | Relationship lines and accents |
+| 10% | Dark Teal | #0F766E | Relationship lines and accents |
 
-This color palette is intended to improve readability,
-visual hierarchy, and contrast.
+Dark teal replaces the original bright teal to improve
+relationship-line contrast against light backgrounds.
 
-## 8. Database Testing Results
+## 11. Database Testing Results
 
-| Metric | Result |
-|---|---|
-| Total Tests | 10 |
-| Passed Tests | 10 |
-| Failed Tests | 0 |
-| Errors | 0 |
-| Test Pass Rate | 100% |
-| Execution Time | 0.858 seconds |
+| Test Suite | Passed | Failed |
+|---|---:|---:|
+| Original Phase 1 Database Tests | 10 | 0 |
+| Phase 2 Database Tests - Issue #46 | 30 | 0 |
+| Phase 2 Migration Tests - Issue #46 | 12 | 0 |
+| Issue #46 Combined Results | 42 | 0 |
 
-All initial automated database unit tests passed successfully.
+The Phase 2 database and migration tests passed on the implementation
+branch associated with Draft PR #78.
 
-## 9. Implementation Details
+Testing covers user ownership, data isolation, database constraints,
+migration integrity, and transactional rollback.
+
+Additional lecture management tests are maintained on the separate
+Issue #48 feature branch.
+
+Full application regression testing and GitHub Actions validation
+remain pending until the application integration is completed.
+
+## 12. Implementation Details
 
 | Property | Value |
 |---|---|
@@ -198,18 +319,20 @@ All initial automated database unit tests passed successfully.
 | Database Engine | SQLite |
 | Programming Language | Python |
 | Web Framework | Flask |
-| Total Tables | 6 |
-| Foreign Key Relationships | 3 |
-| Database Indexes | 4 |
+| Total Tables | 7 |
+| Foreign Key Relationships | 6 |
+| Explicit Database Indexes | 7 |
+| Schema Version | 1 |
 | Original Database Developer | Hamza Ahmed |
 | Weekly Availability Contributor | Nour Bahaa |
-| Database Branch | feature/database-schema |
-| ERD Branch | feature/database-erd |
-| Weekly Availability Branch | feature/study-availability |
-| Related Issue | #8 |
-| Milestone | Phase 1 |
+| Database Branch | feature/multi-user-database |
+| ERD Branch | docs/update-phase2-erd |
+| Related Issues | #46, #57 |
+| Milestone | Phase 2 |
 
-## 10. Related Commits
+## 13. Related Development History
+
+### Phase 1
 
 - fcbcc73 - Add Git ignore configuration.
 - 3c35a19 - Implement SQLite database schema and connection.
@@ -218,6 +341,12 @@ All initial automated database unit tests passed successfully.
 - 93fd28e - Add database ER diagram and documentation.
 - 5b67776 - Implement weekly study availability and schedule integration.
 
+### Phase 2
+
+- e93ba27 - Implement multi-user database schema and safe migration.
+- fc6eea4 - Implement user management and user-scoped database operations.
+- 148bc34 - Expand database tests and add migration rollback coverage.
+
 ### Related Pull Requests
 
 - PR #22 - SQLite Database.
@@ -225,21 +354,22 @@ All initial automated database unit tests passed successfully.
 - PR #26 - Lecture Management.
 - PR #29 - Exam Management.
 - PR #33 - Weekly Study Availability.
+- PR #78 - Multi-user Database, Migration and Data Isolation (Draft).
 
-## 11. Implementation Status
+## 14. Implementation Status
 
-- [x] Database design
-- [x] Database connection
-- [x] Database schema
-- [x] Primary and foreign keys
-- [x] Database constraints
-- [x] Database indexes
-- [x] CRUD operations
-- [x] Automated database testing
-- [x] Entity Relationship Diagram
-- [x] Flask integration
-- [ ] Code review
-- [x] Database merged into main (PR #22)
-- [x] ER diagram merged into main (PR #23)
-- [x] Weekly availability integrated (PR #33)
-- [x] ERD documentation synchronized with six-table schema
+- [x] Multi-user database design.
+- [x] Users table.
+- [x] Direct and indirect user ownership.
+- [x] Updated primary and foreign key relationships.
+- [x] Composite subject code uniqueness.
+- [x] Updated database indexes.
+- [x] Schema versioning.
+- [x] Transactional database migration.
+- [x] User-scoped database operations.
+- [x] Targeted database and migration testing.
+- [x] Phase 2 ER diagram documentation.
+- [ ] Authentication integration.
+- [ ] Full application regression testing.
+- [ ] Team review and approval.
+- [ ] Final Phase 2 database merge.

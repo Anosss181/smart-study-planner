@@ -7,13 +7,13 @@
 
 <div class="page-header">
     <h1>My Study Schedule</h1>
-    <p>Generate and manage your study sessions.</p>
+    <p>View and manage your weekly study sessions.</p>
 </div>
 
 <div class="schedule-panel">
 
     <div class="schedule-header">
-        <h3>My Schedule</h3>
+        <h3>Weekly Calendar</h3>
 
         <form method="POST">
             <button type="submit" class="btn btn-primary">
@@ -28,38 +28,73 @@
         </div>
     {% endif %}
 
-    <h4>Scheduled Sessions</h4>
+    <div class="calendar-navigation">
+        <a href="{{ url_for('schedule.show_schedule', week_start=previous_week) }}"
+           class="btn btn-outline-primary">
+            &larr; Previous Week
+        </a>
 
-    <div class="table-responsive">
-        <table class="table table-hover align-middle">
-            <thead>
-                <tr>
-                    <th>Subject</th>
-                    <th>Lecture</th>
-                    <th>Date</th>
-                    <th>Start Time</th>
-                    <th>End Time</th>
-                </tr>
-            </thead>
+        <h4>
+            {{ week_start.strftime('%d %b %Y') }}
+            -
+            {{ week_end.strftime('%d %b %Y') }}
+        </h4>
 
-            <tbody>
-                {% for session in sessions %}
-                <tr>
-                    <td>{{ session.subject_name }}</td>
-                    <td>{{ session.lecture_title }}</td>
-                    <td>{{ session.study_date }}</td>
-                    <td>{{ session.start_time }}</td>
-                    <td>{{ session.end_time }}</td>
-                </tr>
-                {% else %}
-                <tr>
-                    <td colspan="5" class="text-center">
-                        No study sessions yet.
-                    </td>
-                </tr>
-                {% endfor %}
-            </tbody>
-        </table>
+        <a href="{{ url_for('schedule.show_schedule', week_start=next_week) }}"
+           class="btn btn-outline-primary">
+            Next Week &rarr;
+        </a>
+    </div>
+
+    <div class="weekly-calendar">
+
+        {% for day in week_days %}
+            <div class="calendar-day">
+
+                <div class="calendar-day-header">
+                    <strong>{{ day.day_name }}</strong>
+                    <span>{{ day.day_number }}</span>
+                </div>
+
+                <div class="calendar-day-sessions">
+
+                    {% for session in day.sessions %}
+                        <div class="calendar-session
+                            {% if session.is_completed %}
+                                completed-session
+                            {% else %}
+                                incomplete-session
+                            {% endif %}">
+
+                            <strong>{{ session.subject_name }}</strong>
+
+                            <p>{{ session.lecture_title }}</p>
+
+                            <span>
+                                {{ session.start_time }}
+                                -
+                                {{ session.end_time }}
+                            </span>
+
+                            <small>
+                                {% if session.is_completed %}
+                                    Completed
+                                {% else %}
+                                    Incomplete
+                                {% endif %}
+                            </small>
+
+                        </div>
+
+                    {% else %}
+                        <p class="empty-day">No sessions</p>
+                    {% endfor %}
+
+                </div>
+
+            </div>
+        {% endfor %}
+
     </div>
 
 </div>
@@ -72,10 +107,10 @@
 
         <ul>
             {% for item in unscheduled %}
-            <li>
-                Lecture ID: {{ item.lecture_id }}
-                - Remaining time: {{ item.remaining_minutes }} minutes
-            </li>
+                <li>
+                    Lecture ID: {{ item.lecture_id }}
+                    - Remaining time: {{ item.remaining_minutes }} minutes
+                </li>
             {% endfor %}
         </ul>
     </div>

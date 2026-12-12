@@ -4,20 +4,42 @@ import tempfile
 import sqlite3
 from pathlib import Path
 from unittest.mock import patch
+from contextlib import closing
+
+from werkzeug.security import (
+    generate_password_hash,
+    check_password_hash
+)
 
 from database import db
 from database.operations import (
+    add_user,
+    get_user_by_id,
+    get_user_by_email,
     add_subject,
     get_subjects,
+    update_subject,
+    delete_subject,
     add_lecture,
     get_lectures,
+    get_lectures_by_subject,
+    update_lecture,
     complete_lecture,
+    delete_lecture,
     add_exam,
     get_exams,
+    get_upcoming_exams,
+    update_exam,
+    delete_exam,
     add_availability,
     get_availability,
+    delete_availability,
+    replace_weekly_availability,
+    get_weekly_availability,
     add_study_session,
-    get_study_sessions
+    get_study_sessions,
+    complete_study_session,
+    delete_study_session
 )
 
 
@@ -35,65 +57,637 @@ class TestDatabase(unittest.TestCase):
 
         db.init_db()
 
-        self.subject_id = add_subject(
-            "Software Engineering", "CSCI313"
+        self.user_id = add_user(
+            "Test User",
+            "user1@example.com",
+            "test-only-hash-1"
         )
 
+        self.other_user_id = add_user(
+            "Other User",
+            "user2@example.com",
+            "test-only-hash-2"
+        )
+
+        self.subject_id = add_subject(
+            "Software Engineering",
+            "CSCI313",
+            user_id=self.user_id
+        )
+
+        self.other_subject_id = add_subject(
+            "Database Systems",
+            "CSCI305",
+            user_id=self.other_user_id
+        )
+
+    # =========================
+    # Original Database Tests
+    # =========================
+
     def test_subject(self):
-        subjects = get_subjects()
+        subjects = get_subjects(user_id=self.user_id)
+
         self.assertEqual(len(subjects), 1)
         self.assertEqual(subjects[0]["code"], "CSCI313")
+        self.assertEqual(subjects[0]["user_id"], self.user_id)
 
     def test_lecture(self):
-        add_lecture(self.subject_id, "Lecture 1", 60)
-        self.assertEqual(len(get_lectures()), 1)
+        add_lecture(
+            self.subject_id,
+            "Lecture 1",
+            60,
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            len(get_lectures(user_id=self.user_id)), 1
+        )
 
     def test_complete_lecture(self):
         lecture_id = add_lecture(
-            self.subject_id, "Lecture 1", 60
+            self.subject_id,
+            "Lecture 1",
+            60,
+            user_id=self.user_id
         )
-        complete_lecture(lecture_id)
+
+        complete_lecture(
+            lecture_id,
+            user_id=self.user_id
+        )
 
         self.assertEqual(
-            get_lectures()[0]["is_completed"], 1
+            get_lectures(user_id=self.user_id)[0]["is_completed"],
+            1
         )
 
     def test_exam(self):
-        add_exam(self.subject_id, "Final", "2027-01-15")
-        self.assertEqual(len(get_exams()), 1)
+        add_exam(
+            self.subject_id,
+            "Final",
+            "2027-01-15",
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            len(get_exams(user_id=self.user_id)), 1
+        )
 
     def test_availability(self):
-        add_availability("2026-12-01", "10:00", "12:00")
-        self.assertEqual(len(get_availability()), 1)
+        add_availability(
+            "2026-12-01",
+            "10:00",
+            "12:00",
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            len(get_availability(user_id=self.user_id)), 1
+        )
 
     def test_study_session(self):
         lecture_id = add_lecture(
-            self.subject_id, "Lecture 1", 60
+            self.subject_id,
+            "Lecture 1",
+            60,
+            user_id=self.user_id
         )
 
         add_study_session(
-            lecture_id, "2026-12-01", "10:00", "11:00"
+            lecture_id,
+            "2026-12-01",
+            "10:00",
+            "11:00",
+            user_id=self.user_id
         )
 
-        self.assertEqual(len(get_study_sessions()), 1)
+        self.assertEqual(
+            len(get_study_sessions(user_id=self.user_id)), 1
+        )
 
     def test_invalid_duration(self):
         with self.assertRaises(sqlite3.IntegrityError):
-            add_lecture(self.subject_id, "Lecture 1", -60)
+            add_lecture(
+                self.subject_id,
+                "Lecture 1",
+                -60,
+                user_id=self.user_id
+            )
 
     def test_invalid_foreign_key(self):
-        with self.assertRaises(sqlite3.IntegrityError):
-            add_lecture(999, "Lecture 1", 60)
+        with closing(db.get_connection()) as conn:
+            with self.assertRaises(sqlite3.IntegrityError):
+                with conn:
+                    conn.execute("""
+                        INSERT INTO lectures
+                        (subject_id, title, duration)
+                        VALUES (?, ?, ?)
+                    """, (99999, "Invalid Lecture", 60))
 
     def test_duplicate_subject_code(self):
         with self.assertRaises(sqlite3.IntegrityError):
-            add_subject("Another Subject", "CSCI313")
+            add_subject(
+                "Another Subject",
+                "CSCI313",
+                user_id=self.user_id
+            )
 
     def test_invalid_time(self):
         with self.assertRaises(sqlite3.IntegrityError):
             add_availability(
-                "2026-12-01", "12:00", "10:00"
+                "2026-12-01",
+                "12:00",
+                "10:00",
+                user_id=self.user_id
             )
+
+    # =========================
+    # User Management Tests
+    # =========================
+
+    def test_create_user(self):
+        user_id = add_user(
+            "New User",
+            "new@example.com",
+            "test-only-hash"
+        )
+
+        user = get_user_by_id(user_id)
+
+        self.assertEqual(user["username"], "New User")
+        self.assertEqual(user["email"], "new@example.com")
+        self.assertNotIn("password_hash", user)
+
+    def test_user_email_lookup(self):
+        user = get_user_by_email("USER1@example.com")
+
+        self.assertIsNotNone(user)
+        self.assertEqual(user["id"], self.user_id)
+
+    def test_duplicate_email(self):
+        with self.assertRaises(sqlite3.IntegrityError):
+            add_user(
+                "Duplicate User",
+                "USER1@example.com",
+                "test-only-hash"
+            )
+
+    def test_password_hash_storage(self):
+        password = "test-password"
+        password_hash = generate_password_hash(password)
+
+        add_user(
+            "Password Test",
+            "password@example.com",
+            password_hash
+        )
+
+        user = get_user_by_email("password@example.com")
+
+        self.assertNotEqual(
+            user["password_hash"], password
+        )
+
+        self.assertTrue(
+            check_password_hash(
+                user["password_hash"],
+                password
+            )
+        )
+
+    def test_invalid_user_id(self):
+        for user_id in (0, -1, None, True, "1"):
+            with self.subTest(user_id=user_id):
+                with self.assertRaises(ValueError):
+                    get_subjects(user_id=user_id)
+
+    # =========================
+    # Subject Isolation Tests
+    # =========================
+
+    def test_same_course_code_different_users(self):
+        subject_id = add_subject(
+            "Software Engineering",
+            "CSCI313",
+            user_id=self.other_user_id
+        )
+
+        self.assertNotEqual(
+            subject_id, self.subject_id
+        )
+
+    def test_subject_read_isolation(self):
+        subjects = get_subjects(user_id=self.user_id)
+
+        self.assertEqual(
+            [subject["id"] for subject in subjects],
+            [self.subject_id]
+        )
+
+    def test_unauthorized_subject_update(self):
+        result = update_subject(
+            self.other_subject_id,
+            "Unauthorized Change",
+            "TEST101",
+            user_id=self.user_id
+        )
+
+        self.assertEqual(result, 0)
+
+        subjects = get_subjects(user_id=self.other_user_id)
+
+        self.assertEqual(subjects[0]["code"], "CSCI305")
+        self.assertEqual(
+            subjects[0]["name"], "Database Systems"
+        )
+
+    def test_unauthorized_subject_delete(self):
+        result = delete_subject(
+            self.other_subject_id,
+            user_id=self.user_id
+        )
+
+        self.assertEqual(result, 0)
+
+        self.assertEqual(
+            len(get_subjects(user_id=self.other_user_id)), 1
+        )
+
+    # =========================
+    # Lecture Isolation Tests
+    # =========================
+
+    def test_lecture_read_isolation(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "My Lecture",
+            60,
+            user_id=self.user_id
+        )
+
+        add_lecture(
+            self.other_subject_id,
+            "Other Lecture",
+            90,
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            [lecture["id"] for lecture in
+             get_lectures(user_id=self.user_id)],
+            [lecture_id]
+        )
+
+        self.assertEqual(
+            get_lectures_by_subject(
+                self.other_subject_id,
+                user_id=self.user_id
+            ),
+            []
+        )
+
+    def test_unauthorized_lecture_creation(self):
+        with self.assertRaises(ValueError):
+            add_lecture(
+                self.other_subject_id,
+                "Unauthorized Lecture",
+                60,
+                user_id=self.user_id
+            )
+
+        self.assertEqual(
+            get_lectures(user_id=self.other_user_id), []
+        )
+
+    def test_unauthorized_lecture_modification(self):
+        lecture_id = add_lecture(
+            self.other_subject_id,
+            "Other Lecture",
+            60,
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            update_lecture(
+                lecture_id,
+                "Changed",
+                90,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        self.assertEqual(
+            complete_lecture(
+                lecture_id,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        self.assertEqual(
+            delete_lecture(
+                lecture_id,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        lecture = get_lectures(
+            user_id=self.other_user_id
+        )[0]
+
+        self.assertEqual(lecture["title"], "Other Lecture")
+        self.assertEqual(lecture["duration"], 60)
+        self.assertEqual(lecture["is_completed"], 0)
+
+    # =========================
+    # Exam Isolation Tests
+    # =========================
+
+    def test_exam_read_isolation(self):
+        exam_id = add_exam(
+            self.subject_id,
+            "My Exam",
+            "2099-01-15",
+            user_id=self.user_id
+        )
+
+        add_exam(
+            self.other_subject_id,
+            "Other Exam",
+            "2099-01-20",
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            [exam["id"] for exam in
+             get_exams(user_id=self.user_id)],
+            [exam_id]
+        )
+
+        self.assertEqual(
+            [exam["id"] for exam in
+             get_upcoming_exams(user_id=self.user_id)],
+            [exam_id]
+        )
+
+    def test_unauthorized_exam_creation(self):
+        with self.assertRaises(ValueError):
+            add_exam(
+                self.other_subject_id,
+                "Unauthorized Exam",
+                "2099-01-15",
+                user_id=self.user_id
+            )
+
+        self.assertEqual(
+            get_exams(user_id=self.other_user_id), []
+        )
+
+    def test_unauthorized_exam_modification(self):
+        exam_id = add_exam(
+            self.other_subject_id,
+            "Other Exam",
+            "2099-01-15",
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            update_exam(
+                exam_id,
+                "Changed",
+                "2099-01-20",
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        self.assertEqual(
+            delete_exam(
+                exam_id,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        exam = get_exams(user_id=self.other_user_id)[0]
+
+        self.assertEqual(exam["title"], "Other Exam")
+        self.assertEqual(exam["exam_date"], "2099-01-15")
+
+    # =========================
+    # Availability Isolation
+    # =========================
+
+    def test_availability_isolation(self):
+        availability_id = add_availability(
+            "2099-01-10",
+            "09:00",
+            "12:00",
+            user_id=self.user_id
+        )
+
+        other_id = add_availability(
+            "2099-01-10",
+            "13:00",
+            "16:00",
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            [item["id"] for item in
+             get_availability(user_id=self.user_id)],
+            [availability_id]
+        )
+
+        self.assertEqual(
+            delete_availability(
+                other_id,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        self.assertEqual(
+            len(get_availability(
+                user_id=self.other_user_id
+            )),
+            1
+        )
+
+    def test_weekly_availability_isolation(self):
+        replace_weekly_availability(
+            [{
+                "day": "Monday",
+                "start_time": "09:00",
+                "end_time": "12:00"
+            }],
+            user_id=self.user_id
+        )
+
+        replace_weekly_availability(
+            [{
+                "day": "Tuesday",
+                "start_time": "14:00",
+                "end_time": "16:00"
+            }],
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            get_weekly_availability(
+                user_id=self.user_id
+            )[0]["day"],
+            "Monday"
+        )
+
+        replace_weekly_availability(
+            [],
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            get_weekly_availability(
+                user_id=self.user_id
+            ),
+            []
+        )
+
+        self.assertEqual(
+            get_weekly_availability(
+                user_id=self.other_user_id
+            )[0]["day"],
+            "Tuesday"
+        )
+
+    # =========================
+    # Study Session Isolation
+    # =========================
+
+    def test_study_session_isolation(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "My Lecture",
+            60,
+            user_id=self.user_id
+        )
+
+        other_lecture_id = add_lecture(
+            self.other_subject_id,
+            "Other Lecture",
+            60,
+            user_id=self.other_user_id
+        )
+
+        session_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "09:00",
+            "10:00",
+            user_id=self.user_id
+        )
+
+        other_session_id = add_study_session(
+            other_lecture_id,
+            "2099-01-10",
+            "14:00",
+            "15:00",
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(
+            [session["id"] for session in
+             get_study_sessions(user_id=self.user_id)],
+            [session_id]
+        )
+
+        self.assertEqual(
+            complete_study_session(
+                other_session_id,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        self.assertEqual(
+            delete_study_session(
+                other_session_id,
+                user_id=self.user_id
+            ),
+            0
+        )
+
+        sessions = get_study_sessions(
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["is_completed"], 0)
+
+    def test_unauthorized_session_creation(self):
+        lecture_id = add_lecture(
+            self.other_subject_id,
+            "Other Lecture",
+            60,
+            user_id=self.other_user_id
+        )
+
+        with self.assertRaises(ValueError):
+            add_study_session(
+                lecture_id,
+                "2099-01-10",
+                "09:00",
+                "10:00",
+                user_id=self.user_id
+            )
+
+        self.assertEqual(
+            get_study_sessions(user_id=self.other_user_id),
+            []
+        )
+
+    # =========================
+    # Database Integrity Tests
+    # =========================
+
+    def test_database_integrity_and_schema_version(self):
+        db.init_db()
+
+        with closing(db.get_connection()) as conn:
+            self.assertEqual(
+                db.get_schema_version(conn), 1
+            )
+
+            self.assertEqual(
+                len(db.get_tables(conn)), 7
+            )
+
+            self.assertEqual(
+                conn.execute(
+                    "PRAGMA foreign_keys"
+                ).fetchone()[0],
+                1
+            )
+
+            self.assertEqual(
+                conn.execute(
+                    "PRAGMA integrity_check"
+                ).fetchone()[0],
+                "ok"
+            )
+
+            self.assertEqual(
+                conn.execute(
+                    "PRAGMA foreign_key_check"
+                ).fetchall(),
+                []
+            )
+
+        self.assertEqual(
+            len(get_subjects(user_id=self.user_id)), 1
+        )
 
 
 if __name__ == "__main__":

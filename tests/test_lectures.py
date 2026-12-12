@@ -439,3 +439,32 @@ def test_empty_lecture_navigation(navigation_client):
 
     assert "No lectures added yet." in html
     assert 'href="/api/lectures/' not in html
+
+
+@pytest.mark.parametrize("title,duration", [
+    ("", 60),
+    ("   ", 60),
+    (None, 60),
+    ("Lecture", 0),
+    ("Lecture", -1),
+    ("Lecture", 60.5),
+    ("Lecture", True),
+    ("Lecture", "60"),
+    ("Lecture", 2**63),
+])
+def test_database_rejects_invalid_lecture_update(
+    client, subject_id, title, duration
+):
+    from database.operations import update_lecture
+
+    lecture = create_lecture(client, subject_id)
+    owner = client.application.config["TEST_USER_ID"]
+
+    with pytest.raises(ValueError):
+        update_lecture(
+            lecture, title, duration, user_id=owner
+        )
+
+    result = get_lecture_by_id(lecture, user_id=owner)
+    assert result["title"] == "Lecture 1"
+    assert result["duration"] == 60

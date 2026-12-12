@@ -5,15 +5,8 @@ from datetime import timedelta
 
 class Config:
 
-    SECRET_KEY = os.environ.get("SECRET_KEY")
-
     SESSION_COOKIE_HTTPONLY = True
-
     SESSION_COOKIE_SAMESITE = "Lax"
-
-    SESSION_COOKIE_SECURE = (
-        os.environ.get("APP_ENV") == "production"
-    )
 
     PERMANENT_SESSION_LIFETIME = timedelta(hours=8)
 
@@ -22,9 +15,19 @@ class Config:
     DEBUG = False
 
 
-def configure_app(app):
+def configure_app(app, test_config=None):
 
     app.config.from_object(Config)
+
+    app.config.update(
+        SECRET_KEY=os.environ.get("SECRET_KEY"),
+        SESSION_COOKIE_SECURE=(
+            os.environ.get("APP_ENV") == "production"
+        )
+    )
+
+    if test_config is not None:
+        app.config.update(test_config)
 
     if not app.config["SECRET_KEY"]:
         raise RuntimeError(

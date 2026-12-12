@@ -16,7 +16,14 @@
 
 <body>
 
-<div class="sidebar">
+<button class="sidebar-toggle"
+        id="sidebarToggle"
+        aria-label="Toggle navigation"
+        aria-expanded="false">
+    ☰
+</button>
+
+<div class="sidebar" id="sidebar">
     <h3>Study Planner</h3>
 
     <a href="/dashboard">Dashboard</a>
@@ -26,13 +33,14 @@
     <a href="/schedule">Study Schedule</a>
 </div>
 
+<div class="sidebar-overlay" id="sidebarOverlay"></div>
+
 <div class="main-content">
     {% block content %}
     {% endblock %}
 </div>
 
 <script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
-
 
 </body>
 </html>

@@ -46,6 +46,16 @@
                     {{ lecture.subject_name }} -
                     {{ lecture.title }} -
                     {{ lecture.duration }} minutes
+                    <div class="mt-2">
+                        <a href="{{ url_for('lectures.edit_lecture_form', lecture_id=lecture.id) }}"
+                           class="btn btn-sm btn-outline-primary">
+                            Edit
+                        </a>
+                        <a href="{{ url_for('lectures.confirm_lecture_deletion', lecture_id=lecture.id) }}"
+                           class="btn btn-sm btn-outline-danger">
+                            Delete
+                        </a>
+                    </div>
                 </li>
             {% else %}
                 <li>No lectures added yet.</li>

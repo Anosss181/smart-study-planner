@@ -123,6 +123,7 @@ def login():
 
             session.clear()
 
+            session.permanent = True
             session["user_id"] = user_id
             session["csrf_token"] = token_urlsafe(32)
 

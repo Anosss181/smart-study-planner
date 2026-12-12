@@ -1,0 +1,82 @@
+{% extends "base.html" %}
+
+{% block title %}Edit Exam{% endblock %}
+
+{% block content %}
+
+<div class="page-header">
+    <h1>Edit Exam</h1>
+    <p>Update your exam information and deadline.</p>
+</div>
+
+<div class="courses-panel course-form-panel">
+
+    <h3>Exam Details</h3>
+
+    {% if error %}
+        <div class="alert alert-danger" role="alert">
+            {{ error }}
+        </div>
+    {% endif %}
+
+    <form method="POST" action="{{ form_action }}">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ csrf_token }}">
+
+        <div class="mb-3">
+            <label class="form-label">Subject</label>
+
+            <input
+                type="text"
+                class="form-control"
+                value="{{ exam.subject_name }}"
+                readonly
+            >
+        </div>
+
+        <div class="mb-3">
+            <label for="title" class="form-label">
+                Exam Title
+            </label>
+
+            <input
+                type="text"
+                id="title"
+                name="title"
+                class="form-control"
+                value="{{ request.form.get('title', exam.title) }}"
+                required
+            >
+        </div>
+
+        <div class="mb-4">
+            <label for="exam_date" class="form-label">
+                Exam Date
+            </label>
+
+            <input
+                type="date"
+                id="exam_date"
+                name="exam_date"
+                class="form-control"
+                value="{{ request.form.get('exam_date', exam.exam_date) }}"
+                required
+            >
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Save Changes
+        </button>
+
+        <a href="{{ cancel_url }}"
+           class="btn btn-outline-secondary ms-2">
+            Cancel
+        </a>
+
+    </form>
+
+</div>
+
+{% endblock %}

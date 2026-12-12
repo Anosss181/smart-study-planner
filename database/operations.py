@@ -209,6 +209,17 @@ def get_lecture_by_id(lecture_id, *, user_id):
 def update_lecture(lecture_id, title, duration, *, user_id):
     validate_user_id(user_id)
 
+    if type(lecture_id) is not int or not 0 < lecture_id <= 2**63 - 1:
+        raise ValueError("Invalid lecture ID.")
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Invalid lecture title.")
+
+    if type(duration) is not int or not 0 < duration <= 2**63 - 1:
+        raise ValueError("Invalid lecture duration.")
+
+    title = title.strip()
+
     return _execute_lecture_update(
         """UPDATE lectures
            SET title = ?, duration = ?

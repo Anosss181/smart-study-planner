@@ -1,43 +1,26 @@
 
 import pytest
 
-from flask import Flask
-
-import database.db as db
 from database.operations import (
     add_subject,
     get_exams,
     get_lectures,
     get_availability
 )
-from routes.study_data import study_data_bp
-from routes.schedule import schedule_bp
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-    monkeypatch.setattr(
-        db, "DB_PATH", tmp_path / "test_study_data.db"
-    )
-
-    db.init_db()
-
-    app = Flask(
-        __name__,
-        template_folder="../templates"
-    )
-    app.config["TESTING"] = True
-    app.register_blueprint(study_data_bp)
-    app.register_blueprint(schedule_bp)
-
-    with app.test_client() as client:
-        yield client
+def client(authenticated_client):
+    return authenticated_client
 
 
 @pytest.fixture
-def subject_id():
+def subject_id(user_id):
+
     return add_subject(
-        "Software Engineering", "CSCI313"
+        "Software Engineering",
+        "CSCI313",
+        user_id=user_id
     )
 
 
@@ -50,8 +33,9 @@ def subject_id():
     "20270115"
 ])
 def test_invalid_exam_date_not_saved(
-    client, subject_id, exam_date
+    client, subject_id, exam_date, user_id
 ):
+
     response = client.post("/exams/add", data={
         "subject_id": str(subject_id),
         "title": "Final Exam",
@@ -59,10 +43,11 @@ def test_invalid_exam_date_not_saved(
     })
 
     assert response.status_code == 400
-    assert get_exams() == []
+    assert get_exams(user_id=user_id) == []
 
 
-def test_invalid_subject_id_not_saved(client):
+def test_invalid_subject_id_not_saved(client, user_id):
+
     response = client.post("/exams/add", data={
         "subject_id": "abc",
         "title": "Final Exam",
@@ -70,10 +55,13 @@ def test_invalid_subject_id_not_saved(client):
     })
 
     assert response.status_code == 400
-    assert get_exams() == []
+    assert get_exams(user_id=user_id) == []
 
 
-def test_missing_exam_subject_id_not_saved(client):
+def test_missing_exam_subject_id_not_saved(
+    client, user_id
+):
+
     response = client.post("/exams/add", data={
         "subject_id": "",
         "title": "Final Exam",
@@ -81,7 +69,7 @@ def test_missing_exam_subject_id_not_saved(client):
     })
 
     assert response.status_code == 400
-    assert get_exams() == []
+    assert get_exams(user_id=user_id) == []
 
 
 @pytest.mark.parametrize("invalid_subject_id", [
@@ -91,8 +79,9 @@ def test_missing_exam_subject_id_not_saved(client):
     "9999"
 ])
 def test_invalid_lecture_subject_id_not_saved(
-    client, invalid_subject_id
+    client, invalid_subject_id, user_id
 ):
+
     response = client.post("/lectures/add", data={
         "subject_id": invalid_subject_id,
         "title": "Introduction to Python",
@@ -100,7 +89,8 @@ def test_invalid_lecture_subject_id_not_saved(
     })
 
     assert response.status_code == 400
-    assert get_lectures() == []
+    assert get_lectures(user_id=user_id) == []
+
 
 @pytest.mark.parametrize("invalid_date", [
     "2027-02-30",
@@ -110,8 +100,9 @@ def test_invalid_lecture_subject_id_not_saved(
     "20270115"
 ])
 def test_invalid_availability_date_not_saved(
-    client, invalid_date
+    client, invalid_date, user_id
 ):
+
     response = client.post("/availability/add", data={
         "study_date": invalid_date,
         "start_time": "09:00",
@@ -119,7 +110,9 @@ def test_invalid_availability_date_not_saved(
     })
 
     assert response.status_code == 400
-    assert get_availability() == []
+    assert get_availability(user_id=user_id) == []
+
+
 @pytest.mark.parametrize("start_time, end_time", [
     ("25:00", "26:00"),
     ("09:75", "10:00"),
@@ -130,8 +123,9 @@ def test_invalid_availability_date_not_saved(
     ("10:00", "10:00")
 ])
 def test_invalid_availability_times_not_saved(
-    client, start_time, end_time
+    client, start_time, end_time, user_id
 ):
+
     response = client.post("/availability/add", data={
         "study_date": "2027-01-15",
         "start_time": start_time,
@@ -139,10 +133,13 @@ def test_invalid_availability_times_not_saved(
     })
 
     assert response.status_code == 400
-    assert get_availability() == []
+    assert get_availability(user_id=user_id) == []
 
 
-def test_nonexistent_exam_subject_not_saved(client):
+def test_nonexistent_exam_subject_not_saved(
+    client, user_id
+):
+
     response = client.post("/exams/add", data={
         "subject_id": "99999",
         "title": "Final Exam",
@@ -151,4 +148,4 @@ def test_nonexistent_exam_subject_not_saved(client):
 
     assert response.status_code == 400
     assert b"Subject not found." in response.data
-    assert get_exams() == []
+    assert get_exams(user_id=user_id) == []

@@ -1,16 +1,17 @@
-
 import sqlite3
 from datetime import date
 
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, g
 
 from database.operations import (
     add_exam,
     get_exams,
     get_upcoming_exams,
+    get_exam_by_id,
     update_exam,
     delete_exam,
-    get_subjects
+    get_subjects,
+    get_user_by_id,
 )
 
 
@@ -19,6 +20,33 @@ exams_bp = Blueprint(
     __name__,
     url_prefix="/api"
 )
+
+
+MAX_SQLITE_ID = 9223372036854775807
+
+
+# =========================
+# Authentication Integration
+# =========================
+
+@exams_bp.before_request
+def require_authenticated_user():
+    # The authentication layer must populate g.user_id
+    # from a verified user identity.
+    user_id = getattr(g, "user_id", None)
+
+    if (
+        type(user_id) is not int
+        or not 0 < user_id <= MAX_SQLITE_ID
+    ):
+        return jsonify({
+            "error": "Authentication required"
+        }), 401
+
+    if get_user_by_id(user_id) is None:
+        return jsonify({
+            "error": "Authentication required"
+        }), 401
 
 
 # =========================
@@ -66,11 +94,11 @@ def required_text(data, key):
 def positive_integer(data, key):
     value = data[key]
 
-    if type(value) is not int or value <= 0:
+    if (
+        type(value) is not int
+        or not 0 < value <= MAX_SQLITE_ID
+    ):
         raise ValueError("Invalid integer")
-
-    if value > 9223372036854775807:
-        raise ValueError("Integer exceeds SQLite limit")
 
     return value
 
@@ -90,8 +118,20 @@ def validate_date(value):
 def subject_exists(subject_id):
     return any(
         subject["id"] == subject_id
-        for subject in get_subjects()
+        for subject in get_subjects(
+            user_id=g.user_id
+        )
     )
+
+
+def valid_exam_id(exam_id):
+    return 0 < exam_id <= MAX_SQLITE_ID
+
+
+def exam_not_found():
+    return jsonify({
+        "error": "Exam not found"
+    }), 404
 
 
 # =========================
@@ -100,14 +140,19 @@ def subject_exists(subject_id):
 
 @exams_bp.route("/exams", methods=["GET"])
 def list_exams():
-    return jsonify(get_exams())
+    return jsonify(
+        get_exams(user_id=g.user_id)
+    )
 
 
 @exams_bp.route("/exams", methods=["POST"])
 def create_exam():
     data = get_request_data()
 
-    subject_id = positive_integer(data, "subject_id")
+    subject_id = positive_integer(
+        data, "subject_id"
+    )
+
     title = required_text(data, "title")
     exam_date = validate_date(data["exam_date"])
 
@@ -119,7 +164,8 @@ def create_exam():
     exam_id = add_exam(
         subject_id,
         title,
-        exam_date
+        exam_date,
+        user_id=g.user_id
     )
 
     return jsonify({
@@ -130,49 +176,61 @@ def create_exam():
 
 @exams_bp.route("/exams/upcoming", methods=["GET"])
 def upcoming_exams():
-    return jsonify(get_upcoming_exams())
+    return jsonify(
+        get_upcoming_exams(user_id=g.user_id)
+    )
 
 
-@exams_bp.route(
-    "/exams/<int:exam_id>",
-    methods=["PUT"]
-)
+@exams_bp.route("/exams/<int:exam_id>", methods=["GET"])
+def exam_details(exam_id):
+    if not valid_exam_id(exam_id):
+        return exam_not_found()
+
+    exam = get_exam_by_id(
+        exam_id,
+        user_id=g.user_id
+    )
+
+    if exam is None:
+        return exam_not_found()
+
+    return jsonify(exam)
+
+
+@exams_bp.route("/exams/<int:exam_id>", methods=["PUT"])
 def edit_exam(exam_id):
-    data = get_request_data()
+    if not valid_exam_id(exam_id):
+        return exam_not_found()
 
-    if exam_id > 9223372036854775807:
-        return jsonify({"error": "Exam not found"}), 404
+    data = get_request_data()
 
     affected = update_exam(
         exam_id,
         required_text(data, "title"),
-        validate_date(data["exam_date"])
+        validate_date(data["exam_date"]),
+        user_id=g.user_id
     )
 
     if affected == 0:
-        return jsonify({
-            "error": "Exam not found"
-        }), 404
+        return exam_not_found()
 
     return jsonify({
         "message": "Exam updated successfully"
     })
 
 
-@exams_bp.route(
-    "/exams/<int:exam_id>",
-    methods=["DELETE"]
-)
+@exams_bp.route("/exams/<int:exam_id>", methods=["DELETE"])
 def remove_exam(exam_id):
-    if exam_id > 9223372036854775807:
-        return jsonify({"error": "Exam not found"}), 404
+    if not valid_exam_id(exam_id):
+        return exam_not_found()
 
-    affected = delete_exam(exam_id)
+    affected = delete_exam(
+        exam_id,
+        user_id=g.user_id
+    )
 
     if affected == 0:
-        return jsonify({
-            "error": "Exam not found"
-        }), 404
+        return exam_not_found()
 
     return jsonify({
         "message": "Exam deleted successfully"

@@ -134,3 +134,23 @@ def login():
         form_data=form_data,
         csrf_token=session["csrf_token"]
     )
+
+
+@auth_bp.route("/logout", methods=["POST"])
+def logout():
+
+    submitted_token = request.form.get(
+        "csrf_token", ""
+    )
+
+    stored_token = session.get("csrf_token")
+
+    if not stored_token or not compare_digest(
+        submitted_token.encode("utf-8"),
+        stored_token.encode("utf-8")
+    ):
+        abort(400)
+
+    session.clear()
+
+    return redirect(url_for("auth.login"))

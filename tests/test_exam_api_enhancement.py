@@ -14,7 +14,7 @@ from database.operations import (
 )
 
 from routes.exams import exams_bp
-
+from routes.auth import auth_bp
 
 @pytest.fixture
 def exam_api(tmp_path, monkeypatch):
@@ -81,6 +81,7 @@ def exam_api(tmp_path, monkeypatch):
         g.user = {"id": app.config["TEST_USER_ID"]}
 
     app.register_blueprint(exams_bp)
+    app.register_blueprint(auth_bp)
 
     client = app.test_client()
 

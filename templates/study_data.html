@@ -83,6 +83,16 @@
                     {{ exam.subject_name }} -
                     {{ exam.title }} -
                     {{ exam.exam_date }}
+                    <div class="mt-2">
+                        <a href="{{ url_for('exams.edit_exam_form', exam_id=exam.id) }}"
+                           class="btn btn-sm btn-outline-primary">
+                            Edit
+                        </a>
+                        <a href="{{ url_for('exams.confirm_exam_deletion', exam_id=exam.id) }}"
+                           class="btn btn-sm btn-outline-danger">
+                            Delete
+                        </a>
+                    </div>
                 </li>
             {% else %}
                 <li>No exams added yet.</li>

@@ -539,3 +539,82 @@ def test_csrf_token_cannot_cross_users(exam_forms):
         exam_forms["other_exam"],
         user_id=exam_forms["other"]
     ) is not None
+
+
+# =========================
+# Exam List Navigation Tests
+# =========================
+
+def render_study_data_for_test(data, exams):
+    app = data["app"]
+
+    # Test-only URL rules for unrelated application routes.
+    # No production routes are changed.
+    endpoints = {
+        "study_data.create_lecture": "/lectures/add",
+        "study_data.create_exam": "/exams/add",
+        "study_data.create_availability": "/availability/add",
+        "schedule.show_schedule": "/schedule",
+    }
+
+    for endpoint, url in endpoints.items():
+        app.add_url_rule(
+            url,
+            endpoint=endpoint,
+            view_func=lambda: "",
+        )
+
+    with app.test_request_context():
+        return render_template(
+            "study_data.html",
+            exams=exams,
+            subjects=[],
+            lectures=[],
+            availability=[],
+            error=None,
+        )
+
+
+def test_study_data_exam_links(exam_api):
+    first = get_exam_by_id(
+        exam_api["exam"],
+        user_id=exam_api["owner"]
+    )
+
+    second_id = add_exam(
+        exam_api["subject"],
+        "Second Exam",
+        "2099-06-28",
+        user_id=exam_api["owner"]
+    )
+
+    second = get_exam_by_id(
+        second_id,
+        user_id=exam_api["owner"]
+    )
+
+    html = render_study_data_for_test(
+        exam_api,
+        [first, second]
+    )
+
+    for exam in (first, second):
+        exam_id = exam["id"]
+
+        assert f'href="/api/exams/{exam_id}/edit"' in html
+        assert f'href="/api/exams/{exam_id}/delete"' in html
+
+    assert "Final Exam" in html
+    assert "Second Exam" in html
+    assert "My Lectures" in html
+    assert "My Available Times" in html
+
+
+def test_study_data_empty_exam_list(exam_api):
+    html = render_study_data_for_test(
+        exam_api,
+        []
+    )
+
+    assert "No exams added yet." in html
+    assert 'href="/api/exams/' not in html

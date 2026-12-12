@@ -1,14 +1,9 @@
-
-<!DOCTYPE html>
+﻿<!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-
-    <meta name="viewport"
-          content="width=device-width, initial-scale=1.0">
-
-    <meta name="csrf-token"
-          content="{{ session.get('csrf_token', '') }}">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ session.get('csrf_token', '') }}">
 
     <title>{% block title %}Smart Study Planner{% endblock %}</title>
 
@@ -34,10 +29,7 @@
 
     {% if g.user %}
         <div class="sidebar-user">
-            <span class="sidebar-user-label">
-                Signed in as
-            </span>
-
+            <span class="sidebar-user-label">Signed in as</span>
             <strong>{{ g.user.username }}</strong>
         </div>
     {% endif %}
@@ -48,15 +40,12 @@
     <a href="/availability">Availability</a>
     <a href="/schedule">Study Schedule</a>
 
-{% if g.user %}            action="{{ url_for('auth.logout') }}"
-            class="sidebar-logout">
+    {% if g.user %}
+        <form method="POST" action="{{ url_for('auth.logout') }}" class="sidebar-logout">
 
-            <input type="hidden"
-                name="csrf_token"
-                value="{{ session.csrf_token }}">
+            <input type="hidden" name="csrf_token" value="{{ session.get('csrf_token', '') }}">
 
-            <button type="submit"
-                    class="logout-button">
+            <button type="submit" class="logout-button">
                 Logout
             </button>
 

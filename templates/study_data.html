@@ -21,6 +21,11 @@
         <h3>Add Lecture</h3>
 
         <form method="POST" action="{{ url_for('study_data.create_lecture') }}">
+          <input type="hidden"
+            name="csrf_token"
+            value="{{ session.csrf_token }}">
+          
+          
             <label class="form-label">Subject</label>
             <select name="subject_id" class="form-select mb-3" required>
                 {% for subject in subjects %}
@@ -68,6 +73,11 @@
         <h3>Add Exam</h3>
 
         <form method="POST" action="{{ url_for('study_data.create_exam') }}">
+          <input type="hidden"
+            name="csrf_token"
+            value="{{ session.csrf_token }}">
+          
+          
             <label class="form-label">Subject</label>
             <select name="subject_id" class="form-select mb-3" required>
                 {% for subject in subjects %}
@@ -115,6 +125,11 @@
         <h3>Add Available Study Time</h3>
 
         <form method="POST" action="{{ url_for('study_data.create_availability') }}">
+            
+            <input type="hidden"
+                name="csrf_token"
+                value="{{ session.csrf_token }}">
+            
             <label class="form-label">Date</label>
             <input type="date" name="study_date" class="form-control mb-3" required>
 

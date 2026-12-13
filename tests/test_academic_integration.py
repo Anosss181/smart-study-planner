@@ -1,73 +1,88 @@
-from pathlib import Path
 from contextlib import closing
 
 import pytest
-from flask import Flask, g, session, render_template
 
 import database.db as db
 from database.operations import (
-    add_user, add_subject, add_lecture, add_exam,
-    add_study_session, get_user_by_id
+    add_subject,
+    add_lecture,
+    add_exam,
+    add_study_session,
+    get_study_sessions,
 )
-from routes.lectures import lectures_bp
-from routes.exams import exams_bp
+from services.auth_service import register_user
 
 
 @pytest.fixture
-def academic(tmp_path, monkeypatch):
-    monkeypatch.setattr(db, "DB_PATH", tmp_path / "academic.db")
-    db.init_db()
+def academic(authenticated_client, user_id):
+    app = authenticated_client.application
+    password = "StudyPlanner2026!"
 
-    app = Flask(
-        __name__,
-        template_folder=str(Path(__file__).resolve().parents[1] / "templates")
+    other_id, errors = register_user(
+        "Other Student",
+        "academic-other@example.com",
+        password,
+        password,
     )
-    app.config.update(TESTING=True, SECRET_KEY="test-only-secret")
 
-    @app.before_request
-    def test_identity():
-        user_id = session.get("user_id")
-        g.user = get_user_by_id(user_id) if user_id else None
+    assert other_id is not None
+    assert not errors
 
-    app.register_blueprint(lectures_bp)
-    app.register_blueprint(exams_bp)
+    other_client = app.test_client()
+    assert other_client.get("/login").status_code == 200
 
-    for endpoint, url in {
-        "study_data.create_lecture": "/lectures/add",
-        "study_data.create_exam": "/exams/add",
-        "study_data.create_availability": "/availability/add",
-        "schedule.show_schedule": "/schedule",
-    }.items():
-        app.add_url_rule(url, endpoint=endpoint, view_func=lambda: "")
+    with other_client.session_transaction() as session:
+        login_token = session["csrf_token"]
+
+    response = other_client.post("/login", data={
+        "email": "academic-other@example.com",
+        "password": password,
+        "csrf_token": login_token,
+    })
+
+    assert response.status_code == 302
 
     users = []
 
-    for name in ("owner", "other"):
-        uid = add_user(name, f"{name}@example.com", "test_hash")
-        subject = add_subject("Software Engineering", "CSCI313", user_id=uid)
-        lecture = add_lecture(subject, "Lecture 1", 60, user_id=uid)
-        exam = add_exam(subject, "Final Exam", "2099-06-20", user_id=uid)
+    for name, client, uid in (
+        ("Owner", authenticated_client, user_id),
+        ("Other", other_client, other_id),
+    ):
+        client.environ_base.pop("HTTP_X_CSRF_TOKEN", None)
 
-        client = app.test_client()
-        token = f"{name}-token"
+        with client.session_transaction() as session:
+            assert session["user_id"] == uid
+            token = session["csrf_token"]
 
-        with client.session_transaction() as stored:
-            stored["user_id"] = uid
-            stored["csrf_token"] = token
+        subject = add_subject(
+            f"{name} Course", "CSCI313", user_id=uid
+        )
+
+        lecture = add_lecture(
+            subject, f"{name} Lecture", 60, user_id=uid
+        )
+
+        exam = add_exam(
+            subject, f"{name} Exam",
+            "2099-06-20", user_id=uid
+        )
 
         users.append({
-            "client": client, "user_id": uid,
-            "lecture": lecture, "exam": exam, "token": token
+            "client": client,
+            "user_id": uid,
+            "lecture": lecture,
+            "exam": exam,
+            "token": token,
         })
 
-    return app, users[0], users[1]
+    return users[0], users[1]
 
 
 @pytest.mark.parametrize("resource", ["lectures", "exams"])
 def test_academic_user_isolation(academic, resource):
-    _, owner, other = academic
-    key = "lecture" if resource == "lectures" else "exam"
+    owner, other = academic
     client = owner["client"]
+    key = "lecture" if resource == "lectures" else "exam"
 
     own_url = f"/api/{resource}/{owner[key]}"
     other_url = f"/api/{resource}/{other[key]}"
@@ -76,58 +91,128 @@ def test_academic_user_isolation(academic, resource):
         "title": "Updated",
         "duration": 90,
         "exam_date": "2099-06-25",
-        "csrf_token": owner["token"]
+        "csrf_token": owner["token"],
     }
 
+    original = other["client"].get(other_url).get_json()
+
     assert client.get(other_url).status_code == 404
+    assert client.get(other_url + "/edit").status_code == 404
+    assert client.get(other_url + "/delete").status_code == 404
     assert client.post(other_url + "/edit", data=payload).status_code == 404
+    assert client.post(other_url + "/delete", data=payload).status_code == 404
 
     wrong_token = dict(payload, csrf_token=other["token"])
-    assert client.post(own_url + "/edit", data=wrong_token).status_code == 400
 
-    assert client.post(own_url + "/edit", data=payload).status_code == 303
-    assert client.get(own_url).get_json()["title"] == "Updated"
-    assert other["client"].get(other_url).get_json()["title"] != "Updated"
+    assert client.post(
+        own_url + "/edit", data=wrong_token
+    ).status_code == 400
+
+    assert client.post(
+        own_url + "/edit", data=payload
+    ).status_code == 303
+
+    updated = client.get(own_url).get_json()
+
+    assert updated["title"] == "Updated"
+
+    if resource == "lectures":
+        assert updated["duration"] == 90
+    else:
+        assert updated["exam_date"] == "2099-06-25"
+
+    assert other["client"].get(other_url).get_json() == original
 
 
 def test_combined_academic_navigation(academic):
-    app, owner, _ = academic
-    client = owner["client"]
+    owner, other = academic
 
-    lectures = client.get("/api/lectures").get_json()
-    exams = client.get("/api/exams").get_json()
+    response = owner["client"].get("/study-data")
+    assert response.status_code == 200
 
-    with app.test_request_context():
-        html = render_template(
-            "study_data.html", lectures=lectures, exams=exams,
-            subjects=[], availability=[], error=None
-        )
+    html = response.get_data(as_text=True)
 
-    for resource, key in [("lectures", "lecture"), ("exams", "exam")]:
+    assert "Owner Lecture" in html
+    assert "Owner Exam" in html
+    assert "Other Lecture" not in html
+    assert "Other Exam" not in html
+
+    for resource, key in [
+        ("lectures", "lecture"),
+        ("exams", "exam"),
+    ]:
         for action in ("edit", "delete"):
             assert f'/api/{resource}/{owner[key]}/{action}' in html
+            assert f'/api/{resource}/{other[key]}/{action}' not in html
 
 
 def test_academic_deletion_integrity(academic):
-    _, owner, other = academic
+    owner, other = academic
     client = owner["client"]
 
     add_study_session(
-        owner["lecture"], "2099-06-15", "09:00", "10:00",
+        owner["lecture"], "2099-06-15",
+        "09:00", "10:00",
+        user_id=owner["user_id"],
+    )
+
+    original_sessions = get_study_sessions(
         user_id=owner["user_id"]
     )
+
+    assert original_sessions
 
     payload = {"csrf_token": owner["token"]}
     lecture_url = f'/api/lectures/{owner["lecture"]}'
     exam_url = f'/api/exams/{owner["exam"]}'
 
-    assert client.post(lecture_url + "/delete", data=payload).status_code == 409
-    assert client.post(exam_url + "/delete", data=payload).status_code == 303
+    assert client.post(
+        lecture_url + "/delete", data=payload
+    ).status_code == 409
+
+    assert client.get(exam_url + "/delete").status_code == 200
+    assert client.get(exam_url).status_code == 200
+
+    assert client.post(
+        exam_url + "/delete", data=payload
+    ).status_code == 303
 
     assert client.get(lecture_url).status_code == 200
     assert client.get(exam_url).status_code == 404
-    assert other["client"].get(f'/api/exams/{other["exam"]}').status_code == 200
+
+    assert get_study_sessions(
+        user_id=owner["user_id"]
+    ) == original_sessions
+
+    assert other["client"].get(
+        f'/api/exams/{other["exam"]}'
+    ).status_code == 200
 
     with closing(db.get_connection()) as conn:
-        assert conn.execute("PRAGMA integrity_check").fetchone()[0] == "ok"
-        assert conn.execute("PRAGMA foreign_key_check").fetchall() == []
+        assert conn.execute(
+            "PRAGMA integrity_check"
+        ).fetchone()[0] == "ok"
+
+        assert conn.execute(
+            "PRAGMA foreign_key_check"
+        ).fetchall() == []
+
+
+def test_authenticated_lecture_deletion(academic):
+    owner, other = academic
+    client = owner["client"]
+    url = f'/api/lectures/{owner["lecture"]}'
+
+    assert client.get(url + "/delete").status_code == 200
+    assert client.get(url).status_code == 200
+
+    assert client.post(
+        url + "/delete",
+        data={"csrf_token": owner["token"]},
+    ).status_code == 303
+
+    assert client.get(url).status_code == 404
+
+    assert other["client"].get(
+        f'/api/lectures/{other["lecture"]}'
+    ).status_code == 200

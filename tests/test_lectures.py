@@ -9,7 +9,7 @@ from database.operations import (
     add_lecture, add_study_session, get_lecture_by_id
 )
 from routes.lectures import lectures_bp
-
+from routes.auth import auth_bp
 
 @pytest.fixture
 def client(tmp_path, monkeypatch):
@@ -32,6 +32,7 @@ def client(tmp_path, monkeypatch):
         g.user = get_user_by_id(user_id) if user_id else None
 
     app.register_blueprint(lectures_bp)
+    app.register_blueprint(auth_bp)
 
     with app.test_client() as client:
         with client.session_transaction() as session:

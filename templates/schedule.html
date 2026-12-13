@@ -16,6 +16,10 @@
         <h3>Weekly Calendar</h3>
 
         <form method="POST">
+           <input type="hidden"
+                name="csrf_token"
+                value="{{ session.csrf_token }}">
+           
             <button type="submit" class="btn btn-primary">
                 Generate Study Schedule
             </button>

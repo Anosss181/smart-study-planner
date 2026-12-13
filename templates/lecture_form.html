@@ -1,0 +1,50 @@
+{% extends "base.html" %}
+{% block title %}{{ "Delete Lecture" if deleting else "Edit Lecture" }}{% endblock %}
+
+{% block content %}
+<div class="page-header">
+    <h1>{{ "Delete Lecture" if deleting else "Edit Lecture" }}</h1>
+    <p>Manage your lecture information.</p>
+</div>
+
+<div class="courses-panel course-form-panel">
+    {% if error %}
+        <div class="alert alert-danger" role="alert">{{ error }}</div>
+    {% endif %}
+
+    <p><strong>Subject:</strong> {{ lecture.subject_name }}</p>
+
+    <form method="POST" action="{{ form_action }}">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token }}">
+
+        {% if deleting %}
+            <div class="alert alert-warning">
+                Are you sure you want to delete this lecture?
+                This action cannot be undone.
+            </div>
+            <p><strong>Lecture:</strong> {{ lecture.title }}</p>
+            <p><strong>Duration:</strong> {{ lecture.duration }} minutes</p>
+
+            <button type="submit" class="btn btn-danger">Delete Lecture</button>
+        {% else %}
+            <div class="mb-3">
+                <label for="title" class="form-label">Lecture Title</label>
+                <input type="text" id="title" name="title"
+                       class="form-control" required
+                       value="{{ request.form.get('title', lecture.title) }}">
+            </div>
+
+            <div class="mb-4">
+                <label for="duration" class="form-label">Duration (minutes)</label>
+                <input type="number" id="duration" name="duration"
+                       class="form-control" min="1" required
+                       value="{{ request.form.get('duration', lecture.duration) }}">
+            </div>
+
+            <button type="submit" class="btn btn-primary">Save Changes</button>
+        {% endif %}
+
+        <a href="/study-data" class="btn btn-outline-secondary ms-2">Cancel</a>
+    </form>
+</div>
+{% endblock %}

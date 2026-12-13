@@ -3,7 +3,7 @@ import sqlite3
 
 from flask import (
     Blueprint, render_template,
-    request, redirect, url_for
+    request, redirect, url_for, g
 )
 
 from database.operations import (
@@ -12,12 +12,16 @@ from database.operations import (
     update_subject,
     delete_subject
 )
+
 courses_bp = Blueprint("courses", __name__)
 
 
 @courses_bp.route("/courses")
 def show_courses():
-    courses = get_subjects()
+
+    user_id = g.user["id"]
+
+    courses = get_subjects(user_id=user_id)
 
     return render_template(
         "courses.html",
@@ -27,6 +31,8 @@ def show_courses():
 
 @courses_bp.route("/courses/add", methods=["GET", "POST"])
 def create_course():
+
+    user_id = g.user["id"]
 
     if request.method == "POST":
 
@@ -40,7 +46,11 @@ def create_course():
             ), 400
 
         try:
-            add_subject(name, code)
+            add_subject(
+                name,
+                code,
+                user_id=user_id
+            )
 
         except sqlite3.IntegrityError:
             return render_template(
@@ -56,7 +66,9 @@ def create_course():
 @courses_bp.route("/courses/edit/<int:course_id>", methods=["GET", "POST"])
 def edit_course(course_id):
 
-    courses = get_subjects()
+    user_id = g.user["id"]
+
+    courses = get_subjects(user_id=user_id)
 
     course = next(
         (c for c in courses if c["id"] == course_id),
@@ -79,7 +91,12 @@ def edit_course(course_id):
             ), 400
 
         try:
-            update_subject(course_id, name, code)
+            update_subject(
+                course_id,
+                name,
+                code,
+                user_id=user_id
+            )
 
         except sqlite3.IntegrityError:
             return render_template(
@@ -95,10 +112,13 @@ def edit_course(course_id):
         course=course
     )
 
+
 @courses_bp.route("/courses/delete/<int:course_id>", methods=["POST"])
 def delete_course(course_id):
 
-    courses = get_subjects()
+    user_id = g.user["id"]
+
+    courses = get_subjects(user_id=user_id)
 
     course = next(
         (c for c in courses if c["id"] == course_id),
@@ -109,12 +129,15 @@ def delete_course(course_id):
         return "Course not found.", 404
 
     try:
-        delete_subject(course_id)
+        delete_subject(
+            course_id,
+            user_id=user_id
+        )
 
     except sqlite3.IntegrityError:
         return render_template(
             "courses.html",
-            courses=get_subjects(),
+            courses=get_subjects(user_id=user_id),
             error="Cannot delete a course with related lectures or exams."
         ), 400
 

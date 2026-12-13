@@ -635,4 +635,48 @@ body {
         width: 100%;
     }
 }
+/* Authenticated Sidebar User */
 
+.sidebar-user {
+    margin: 16px 0;
+    padding: 12px;
+    background: rgba(255, 255, 255, 0.08);
+    border-radius: 8px;
+    color: #fff;
+    overflow-wrap: anywhere;
+}
+
+.sidebar-user-label {
+    display: block;
+    font-size: 12px;
+    color: #c9c7d8;
+    margin-bottom: 4px;
+}
+
+.sidebar-user strong {
+    font-size: 15px;
+}
+
+/* Logout Button */
+
+.sidebar-logout {
+    margin-top: 24px;
+}
+
+.logout-button {
+    width: 100%;
+    padding: 10px 14px;
+    border: 1px solid #da8585;
+    border-radius: 8px;
+    background: transparent;
+    color: #ffb6b6;
+    font-weight: 500;
+    cursor: pointer;
+    transition: 0.2s ease;
+}
+
+.logout-button:hover {
+    background: #dc3545;
+    border-color: #dc3545;
+    color: #fff;
+}

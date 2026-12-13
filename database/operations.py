@@ -1,6 +1,11 @@
+
 from contextlib import closing
 from database.db import get_connection
 
+
+# =========================
+# Database Helpers
+# =========================
 
 def execute_write(query, params=()):
     with closing(get_connection()) as conn:
@@ -15,34 +20,120 @@ def execute_read(query, params=()):
         return [dict(row) for row in rows]
 
 
+def execute_update(query, params=()):
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.execute(query, params)
+            return cursor.rowcount
+
+
+def validate_user_id(user_id):
+    if type(user_id) is not int or user_id <= 0:
+        raise ValueError("Invalid user ID.")
+
+    return user_id
+
+
+def execute_owned_insert(query, params=()):
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.execute(query, params)
+
+            if cursor.rowcount != 1:
+                raise ValueError(
+                    "Record not found or access denied."
+                )
+
+            return cursor.lastrowid
+
+
+# =========================
+# User Management
+# =========================
+
+def add_user(username, email, password_hash):
+    username = username.strip()
+    email = email.strip().lower()
+
+    if not username or not email or not password_hash:
+        raise ValueError("All user fields are required.")
+
+    return execute_write(
+        """INSERT INTO users
+           (username, email, password_hash)
+           VALUES (?, ?, ?)""",
+        (username, email, password_hash)
+    )
+
+
+def get_user_by_id(user_id):
+    validate_user_id(user_id)
+
+    users = execute_read(
+        """SELECT id, username, email
+           FROM users
+           WHERE id = ?""",
+        (user_id,)
+    )
+
+    return users[0] if users else None
+
+
+def get_user_by_email(email):
+    users = execute_read(
+        """SELECT id, username, email, password_hash
+           FROM users
+           WHERE email = ?""",
+        (email.strip().lower(),)
+    )
+
+    return users[0] if users else None
+
+
 # =========================
 # Subject Management
 # =========================
 
-def add_subject(name, code=None):
+def add_subject(name, code=None, *, user_id):
+    validate_user_id(user_id)
+
     return execute_write(
-        "INSERT INTO subjects (name, code) VALUES (?, ?)",
-        (name, code)
+        """INSERT INTO subjects
+           (user_id, name, code)
+           VALUES (?, ?, ?)""",
+        (user_id, name, code)
     )
 
 
-def get_subjects():
+def get_subjects(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
-        "SELECT * FROM subjects ORDER BY name"
+        """SELECT * FROM subjects
+           WHERE user_id = ?
+           ORDER BY name""",
+        (user_id,)
     )
 
 
-def update_subject(subject_id, name, code=None):
-    execute_write(
-        "UPDATE subjects SET name = ?, code = ? WHERE id = ?",
-        (name, code, subject_id)
+def update_subject(subject_id, name, code=None, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """UPDATE subjects
+           SET name = ?, code = ?
+           WHERE id = ? AND user_id = ?""",
+        (name, code, subject_id, user_id)
     )
 
 
-def delete_subject(subject_id):
-    execute_write(
-        "DELETE FROM subjects WHERE id = ?",
-        (subject_id,)
+def delete_subject(subject_id, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """DELETE FROM subjects
+           WHERE id = ? AND user_id = ?""",
+        (subject_id, user_id)
     )
 
 
@@ -51,59 +142,162 @@ def delete_subject(subject_id):
 # =========================
 
 def _execute_lecture_update(query, params=()):
-    with closing(get_connection()) as conn:
-        with conn:
-            cursor = conn.execute(query, params)
-            return cursor.rowcount
+    return execute_update(query, params)
 
 
-def add_lecture(subject_id, title, duration):
-    return execute_write(
+def add_lecture(subject_id, title, duration, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_owned_insert(
         """INSERT INTO lectures
            (subject_id, title, duration)
-           VALUES (?, ?, ?)""",
-        (subject_id, title, duration)
+           SELECT id, ?, ?
+           FROM subjects
+           WHERE id = ? AND user_id = ?""",
+        (title, duration, subject_id, user_id)
     )
 
 
-def get_lectures():
+def get_lectures(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
         """SELECT lectures.*, subjects.name AS subject_name
            FROM lectures
-           JOIN subjects ON lectures.subject_id = subjects.id
-           ORDER BY lectures.id"""
+           JOIN subjects
+               ON lectures.subject_id = subjects.id
+           WHERE subjects.user_id = ?
+           ORDER BY lectures.id""",
+        (user_id,)
     )
 
 
-def get_lectures_by_subject(subject_id):
+def get_lectures_by_subject(subject_id, *, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
-        """SELECT * FROM lectures
-           WHERE subject_id = ?
-           ORDER BY id""",
-        (subject_id,)
+        """SELECT lectures.*
+           FROM lectures
+           JOIN subjects
+               ON lectures.subject_id = subjects.id
+           WHERE lectures.subject_id = ?
+               AND subjects.user_id = ?
+           ORDER BY lectures.id""",
+        (subject_id, user_id)
     )
 
 
-def update_lecture(lecture_id, title, duration):
+def get_lecture_by_id(lecture_id, *, user_id):
+    validate_user_id(user_id)
+
+    if type(lecture_id) is not int or not 0 < lecture_id <= 9223372036854775807:
+        raise ValueError("Invalid lecture ID.")
+
+    lectures = execute_read(
+        """SELECT lectures.*, subjects.name AS subject_name
+           FROM lectures
+           JOIN subjects
+               ON lectures.subject_id = subjects.id
+           WHERE lectures.id = ?
+               AND subjects.user_id = ?""",
+        (lecture_id, user_id)
+    )
+
+    return lectures[0] if lectures else None
+
+
+def update_lecture(lecture_id, title, duration, *, user_id):
+    validate_user_id(user_id)
+
+    if type(lecture_id) is not int or not 0 < lecture_id <= 2**63 - 1:
+        raise ValueError("Invalid lecture ID.")
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Invalid lecture title.")
+
+    if type(duration) is not int or not 0 < duration <= 2**63 - 1:
+        raise ValueError("Invalid lecture duration.")
+
+    title = title.strip()
+
     return _execute_lecture_update(
-        """UPDATE lectures SET title = ?, duration = ?
-           WHERE id = ?""",
-        (title, duration, lecture_id)
+        """UPDATE lectures
+           SET title = ?, duration = ?
+           WHERE id = ?
+               AND subject_id IN (
+                   SELECT id FROM subjects
+                   WHERE user_id = ?
+               )""",
+        (title, duration, lecture_id, user_id)
     )
 
 
-def complete_lecture(lecture_id):
+def complete_lecture(lecture_id, *, user_id):
+    validate_user_id(user_id)
+
     return _execute_lecture_update(
-        "UPDATE lectures SET is_completed = 1 WHERE id = ?",
-        (lecture_id,)
+        """UPDATE lectures
+           SET is_completed = 1
+           WHERE id = ?
+               AND subject_id IN (
+                   SELECT id FROM subjects
+                   WHERE user_id = ?
+               )""",
+        (lecture_id, user_id)
     )
 
 
-def delete_lecture(lecture_id):
-    return _execute_lecture_update(
-        "DELETE FROM lectures WHERE id = ?",
-        (lecture_id,)
-    )
+class LectureHasStudySessionsError(ValueError):
+    """Raised when a lecture has linked study sessions."""
+
+
+def delete_lecture(lecture_id, *, user_id):
+    validate_user_id(user_id)
+
+    if type(lecture_id) is not int or not 0 < lecture_id <= 9223372036854775807:
+        raise ValueError("Invalid lecture ID.")
+
+    with closing(get_connection()) as conn:
+        with conn:
+            conn.execute("BEGIN IMMEDIATE")
+
+            lecture = conn.execute(
+                """SELECT lectures.id
+                   FROM lectures
+                   JOIN subjects
+                       ON lectures.subject_id = subjects.id
+                   WHERE lectures.id = ?
+                       AND subjects.user_id = ?""",
+                (lecture_id, user_id)
+            ).fetchone()
+
+            if lecture is None:
+                return 0
+
+            linked_session = conn.execute(
+                """SELECT 1
+                   FROM study_sessions
+                   WHERE lecture_id = ?
+                   LIMIT 1""",
+                (lecture_id,)
+            ).fetchone()
+
+            if linked_session is not None:
+                raise LectureHasStudySessionsError(
+                    "Cannot delete a lecture with linked study sessions."
+                )
+
+            cursor = conn.execute(
+                """DELETE FROM lectures
+                   WHERE id = ?
+                       AND subject_id IN (
+                           SELECT id FROM subjects
+                           WHERE user_id = ?
+                       )""",
+                (lecture_id, user_id)
+            )
+
+            return cursor.rowcount
 
 
 # =========================
@@ -111,52 +305,124 @@ def delete_lecture(lecture_id):
 # =========================
 
 def _execute_exam_update(query, params=()):
-    with closing(get_connection()) as conn:
-        with conn:
-            cursor = conn.execute(query, params)
-            return cursor.rowcount
+    return execute_update(query, params)
 
 
-def add_exam(subject_id, title, exam_date):
-    return execute_write(
+def add_exam(subject_id, title, exam_date, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_owned_insert(
         """INSERT INTO exams
            (subject_id, title, exam_date)
-           VALUES (?, ?, ?)""",
-        (subject_id, title, exam_date)
+           SELECT id, ?, ?
+           FROM subjects
+           WHERE id = ? AND user_id = ?""",
+        (title, exam_date, subject_id, user_id)
     )
 
 
-def get_exams():
+def get_exams(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
         """SELECT exams.*, subjects.name AS subject_name
            FROM exams
-           JOIN subjects ON exams.subject_id = subjects.id
-           ORDER BY exams.exam_date"""
+           JOIN subjects
+               ON exams.subject_id = subjects.id
+           WHERE subjects.user_id = ?
+           ORDER BY exams.exam_date""",
+        (user_id,)
     )
 
 
-def get_upcoming_exams():
+def get_upcoming_exams(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
         """SELECT exams.*, subjects.name AS subject_name
            FROM exams
-           JOIN subjects ON exams.subject_id = subjects.id
-           WHERE exam_date >= date('now', 'localtime')
-           ORDER BY exams.exam_date"""
+           JOIN subjects
+               ON exams.subject_id = subjects.id
+           WHERE subjects.user_id = ?
+               AND exam_date >= date('now', 'localtime')
+           ORDER BY exams.exam_date""",
+        (user_id,)
     )
 
 
-def update_exam(exam_id, title, exam_date):
+def _validate_exam_identity(exam_id, user_id):
+    validate_user_id(user_id)
+
+    if user_id > 9223372036854775807:
+        raise ValueError("Invalid user ID.")
+
+    if (
+        type(exam_id) is not int
+        or not 0 < exam_id <= 9223372036854775807
+    ):
+        raise ValueError("Invalid exam ID.")
+
+
+def get_exam_by_id(exam_id, *, user_id):
+    _validate_exam_identity(exam_id, user_id)
+
+    exams = execute_read(
+        """SELECT exams.*, subjects.name AS subject_name
+           FROM exams
+           JOIN subjects
+               ON exams.subject_id = subjects.id
+           WHERE exams.id = ?
+               AND subjects.user_id = ?""",
+        (exam_id, user_id)
+    )
+
+    return exams[0] if exams else None
+
+
+def update_exam(exam_id, title, exam_date, *, user_id):
+    from datetime import date
+
+    _validate_exam_identity(exam_id, user_id)
+
+    if not isinstance(title, str) or not title.strip():
+        raise ValueError("Exam title is required.")
+
+    title = title.strip()
+
+    if not isinstance(exam_date, str):
+        raise ValueError("Invalid exam date.")
+
+    try:
+        parsed_date = date.fromisoformat(exam_date)
+    except ValueError:
+        raise ValueError("Invalid exam date.") from None
+
+    if parsed_date.isoformat() != exam_date:
+        raise ValueError("Exam date must use YYYY-MM-DD.")
+
     return _execute_exam_update(
-        """UPDATE exams SET title = ?, exam_date = ?
-           WHERE id = ?""",
-        (title, exam_date, exam_id)
+        """UPDATE exams
+           SET title = ?, exam_date = ?
+           WHERE id = ?
+               AND subject_id IN (
+                   SELECT id FROM subjects
+                   WHERE user_id = ?
+               )""",
+        (title, exam_date, exam_id, user_id)
     )
 
 
-def delete_exam(exam_id):
+def delete_exam(exam_id, *, user_id):
+    _validate_exam_identity(exam_id, user_id)
+
     return _execute_exam_update(
-        "DELETE FROM exams WHERE id = ?",
-        (exam_id,)
+        """DELETE FROM exams
+           WHERE id = ?
+               AND subject_id IN (
+                   SELECT id FROM subjects
+                   WHERE user_id = ?
+               )""",
+        (exam_id, user_id)
     )
 
 
@@ -164,26 +430,35 @@ def delete_exam(exam_id):
 # Availability Management
 # =========================
 
-def add_availability(study_date, start_time, end_time):
+def add_availability(study_date, start_time, end_time, *, user_id):
+    validate_user_id(user_id)
+
     return execute_write(
         """INSERT INTO availability
-           (study_date, start_time, end_time)
-           VALUES (?, ?, ?)""",
-        (study_date, start_time, end_time)
+           (user_id, study_date, start_time, end_time)
+           VALUES (?, ?, ?, ?)""",
+        (user_id, study_date, start_time, end_time)
     )
 
 
-def get_availability():
+def get_availability(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
         """SELECT * FROM availability
-           ORDER BY study_date, start_time"""
+           WHERE user_id = ?
+           ORDER BY study_date, start_time""",
+        (user_id,)
     )
 
 
-def delete_availability(availability_id):
-    execute_write(
-        "DELETE FROM availability WHERE id = ?",
-        (availability_id,)
+def delete_availability(availability_id, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """DELETE FROM availability
+           WHERE id = ? AND user_id = ?""",
+        (availability_id, user_id)
     )
 
 
@@ -191,25 +466,47 @@ def delete_availability(availability_id):
 # Weekly Availability Management
 # =========================
 
-def replace_weekly_availability(availability_list):
+def replace_weekly_availability(availability_list, *, user_id):
+    validate_user_id(user_id)
+
     with closing(get_connection()) as conn:
         with conn:
-            conn.execute("DELETE FROM weekly_availability")
+            owner = conn.execute(
+                "SELECT id FROM users WHERE id = ?",
+                (user_id,)
+            ).fetchone()
+
+            if owner is None:
+                raise ValueError("User not found.")
+
+            conn.execute(
+                """DELETE FROM weekly_availability
+                   WHERE user_id = ?""",
+                (user_id,)
+            )
 
             conn.executemany(
                 """INSERT INTO weekly_availability
-                   (day, start_time, end_time)
-                   VALUES (?, ?, ?)""",
+                   (user_id, day, start_time, end_time)
+                   VALUES (?, ?, ?, ?)""",
                 [
-                    (item["day"], item["start_time"], item["end_time"])
+                    (
+                        user_id,
+                        item["day"],
+                        item["start_time"],
+                        item["end_time"]
+                    )
                     for item in availability_list
                 ]
             )
 
 
-def get_weekly_availability():
+def get_weekly_availability(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
         """SELECT * FROM weekly_availability
+           WHERE user_id = ?
            ORDER BY
                CASE day
                    WHEN 'Sunday' THEN 1
@@ -219,7 +516,8 @@ def get_weekly_availability():
                    WHEN 'Thursday' THEN 5
                    WHEN 'Friday' THEN 6
                    WHEN 'Saturday' THEN 7
-               END"""
+               END""",
+        (user_id,)
     )
 
 
@@ -227,17 +525,38 @@ def get_weekly_availability():
 # Study Session Management
 # =========================
 
-def add_study_session(lecture_id, study_date,
-                      start_time, end_time):
-    return execute_write(
+def add_study_session(
+    lecture_id,
+    study_date,
+    start_time,
+    end_time,
+    *,
+    user_id
+):
+    validate_user_id(user_id)
+
+    return execute_owned_insert(
         """INSERT INTO study_sessions
            (lecture_id, study_date, start_time, end_time)
-           VALUES (?, ?, ?, ?)""",
-        (lecture_id, study_date, start_time, end_time)
+           SELECT lectures.id, ?, ?, ?
+           FROM lectures
+           JOIN subjects
+               ON lectures.subject_id = subjects.id
+           WHERE lectures.id = ?
+               AND subjects.user_id = ?""",
+        (
+            study_date,
+            start_time,
+            end_time,
+            lecture_id,
+            user_id
+        )
     )
 
 
-def get_study_sessions():
+def get_study_sessions(*, user_id):
+    validate_user_id(user_id)
+
     return execute_read(
         """SELECT study_sessions.*,
                   lectures.title AS lecture_title,
@@ -247,47 +566,85 @@ def get_study_sessions():
                ON study_sessions.lecture_id = lectures.id
            JOIN subjects
                ON lectures.subject_id = subjects.id
-           ORDER BY study_date, start_time"""
+           WHERE subjects.user_id = ?
+           ORDER BY study_date, start_time""",
+        (user_id,)
     )
 
 
-def complete_study_session(session_id):
-    execute_write(
-        """UPDATE study_sessions SET is_completed = 1
-           WHERE id = ?""",
-        (session_id,)
+def complete_study_session(session_id, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """UPDATE study_sessions
+           SET is_completed = 1
+           WHERE id = ?
+               AND lecture_id IN (
+                   SELECT lectures.id
+                   FROM lectures
+                   JOIN subjects
+                       ON lectures.subject_id = subjects.id
+                   WHERE subjects.user_id = ?
+               )""",
+        (session_id, user_id)
     )
 
 
-def delete_study_session(session_id):
-    execute_write(
-        "DELETE FROM study_sessions WHERE id = ?",
-        (session_id,)
+def delete_study_session(session_id, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """DELETE FROM study_sessions
+           WHERE id = ?
+               AND lecture_id IN (
+                   SELECT lectures.id
+                   FROM lectures
+                   JOIN subjects
+                       ON lectures.subject_id = subjects.id
+                   WHERE subjects.user_id = ?
+               )""",
+        (session_id, user_id)
     )
-def get_study_hours():
+
+
+# =========================
+# User-scoped Progress Analytics
+# =========================
+
+def get_study_hours(*, user_id):
+    validate_user_id(user_id)
+    if user_id > 9223372036854775807:
+        raise ValueError("Invalid user ID.")
+
     sessions = execute_read(
         """
         SELECT
             COALESCE(SUM(
-                (CAST(substr(end_time, 1, 2) AS INTEGER) * 60
-                + CAST(substr(end_time, 4, 2) AS INTEGER))
+                (CAST(substr(study_sessions.end_time, 1, 2) AS INTEGER) * 60
+                + CAST(substr(study_sessions.end_time, 4, 2) AS INTEGER))
                 -
-                (CAST(substr(start_time, 1, 2) AS INTEGER) * 60
-                + CAST(substr(start_time, 4, 2) AS INTEGER))
+                (CAST(substr(study_sessions.start_time, 1, 2) AS INTEGER) * 60
+                + CAST(substr(study_sessions.start_time, 4, 2) AS INTEGER))
             ), 0) AS total_minutes,
 
             COALESCE(SUM(
-                CASE WHEN is_completed = 1 THEN
-                    (CAST(substr(end_time, 1, 2) AS INTEGER) * 60
-                    + CAST(substr(end_time, 4, 2) AS INTEGER))
+                CASE WHEN study_sessions.is_completed = 1 THEN
+                    (CAST(substr(study_sessions.end_time, 1, 2) AS INTEGER) * 60
+                    + CAST(substr(study_sessions.end_time, 4, 2) AS INTEGER))
                     -
-                    (CAST(substr(start_time, 1, 2) AS INTEGER) * 60
-                    + CAST(substr(start_time, 4, 2) AS INTEGER))
+                    (CAST(substr(study_sessions.start_time, 1, 2) AS INTEGER) * 60
+                    + CAST(substr(study_sessions.start_time, 4, 2) AS INTEGER))
                 ELSE 0 END
             ), 0) AS completed_minutes
 
         FROM study_sessions
-        """
+        JOIN lectures
+            ON study_sessions.lecture_id = lectures.id
+        JOIN subjects
+            ON lectures.subject_id = subjects.id
+        WHERE subjects.user_id = ?
+        """,
+        (user_id,)
     )
 
     total_minutes = sessions[0]["total_minutes"]
@@ -301,17 +658,27 @@ def get_study_hours():
         )
     }
 
-def get_session_statistics():
+def get_session_statistics(*, user_id):
+    validate_user_id(user_id)
+    if user_id > 9223372036854775807:
+        raise ValueError("Invalid user ID.")
+
     sessions = execute_read(
         """
         SELECT
             COUNT(*) AS total_sessions,
-            COUNT(CASE WHEN is_completed = 1 THEN 1 END)
+            COUNT(CASE WHEN study_sessions.is_completed = 1 THEN 1 END)
                 AS completed_sessions,
-            COUNT(CASE WHEN is_completed = 0 THEN 1 END)
+            COUNT(CASE WHEN study_sessions.is_completed = 0 THEN 1 END)
                 AS incomplete_sessions
         FROM study_sessions
-        """
+        JOIN lectures
+            ON study_sessions.lecture_id = lectures.id
+        JOIN subjects
+            ON lectures.subject_id = subjects.id
+        WHERE subjects.user_id = ?
+        """,
+        (user_id,)
     )
 
     return {
@@ -320,7 +687,11 @@ def get_session_statistics():
         "incomplete_sessions": sessions[0]["incomplete_sessions"]
     }
 
-def get_course_progress():
+def get_course_progress(*, user_id):
+    validate_user_id(user_id)
+    if user_id > 9223372036854775807:
+        raise ValueError("Invalid user ID.")
+
     return execute_read(
         """
         SELECT
@@ -346,7 +717,9 @@ def get_course_progress():
             ON subjects.id = lectures.subject_id
         LEFT JOIN study_sessions
             ON lectures.id = study_sessions.lecture_id
+        WHERE subjects.user_id = ?
         GROUP BY subjects.id, subjects.name
         ORDER BY subjects.name
-        """
+        """,
+        (user_id,)
     )

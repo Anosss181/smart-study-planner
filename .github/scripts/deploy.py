@@ -1,6 +1,7 @@
 
 import os
 import subprocess
+import time
 from pathlib import Path
 
 import requests
@@ -48,7 +49,10 @@ def tracked_files():
         if relative.parts[0] == ".github":
             continue
 
-        if any(part in {"instance", ".venv", "venv"} for part in relative.parts):
+        if any(
+            part.lower() in {"instance", ".venv", "venv"}
+            for part in relative.parts
+        ):
             continue
 
         if filename.startswith(".env"):
@@ -67,16 +71,40 @@ def upload_files():
         relative = path.relative_to(PROJECT)
         destination = f"{REMOTE_DIR}/{relative.as_posix()}"
 
-        with path.open("rb") as file:
-            response = requests.post(
-                f"{BASE_URL}/files/path{destination}",
-                headers=HEADERS,
-                files={"content": file},
-                timeout=60,
-            )
+        for attempt in range(5):
+            # Stay below PythonAnywhere's API rate limit.
+            time.sleep(1.6)
 
-        response.raise_for_status()
-        print(f"Uploaded: {relative}")
+            with path.open("rb") as file:
+                response = requests.post(
+                    f"{BASE_URL}/files/path{destination}",
+                    headers=HEADERS,
+                    files={"content": file},
+                    timeout=60,
+                )
+
+            if response.status_code != 429:
+                response.raise_for_status()
+                print(f"Uploaded: {relative}")
+                break
+
+            if attempt == 4:
+                response.raise_for_status()
+
+            retry_after = response.headers.get("Retry-After")
+
+            try:
+                wait = (
+                    float(retry_after)
+                    if retry_after
+                    else 5 * (2 ** attempt)
+                )
+            except ValueError:
+                wait = 5 * (2 ** attempt)
+
+            wait = min(wait, 120)
+            print(f"Rate limited. Retrying in {wait} seconds...")
+            time.sleep(wait)
 
 
 def reload_website():

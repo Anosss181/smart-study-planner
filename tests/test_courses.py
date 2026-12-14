@@ -1,8 +1,6 @@
 
 import pytest
 
-from app import app
-from database import db
 from database.operations import (
     add_subject,
     get_subjects,
@@ -11,23 +9,17 @@ from database.operations import (
 
 
 @pytest.fixture
-def client(tmp_path, monkeypatch):
-
-    test_db = tmp_path / "test_courses.db"
-
-    monkeypatch.setattr(db, "DB_PATH", test_db)
-
-    db.init_db()
-
-    monkeypatch.setitem(app.config, "TESTING", True)
-
-    with app.test_client() as client:
-        yield client
+def client(authenticated_client):
+    return authenticated_client
 
 
-def test_display_courses(client):
+def test_display_courses(client, user_id):
 
-    add_subject("Software Engineering", "SE101")
+    add_subject(
+        "Software Engineering",
+        "SE101",
+        user_id=user_id
+    )
 
     response = client.get("/courses")
 
@@ -35,9 +27,7 @@ def test_display_courses(client):
     assert b"Software Engineering" in response.data
 
 
-
-
-def test_add_course(client):
+def test_add_course(client, user_id):
 
     response = client.post(
         "/courses/add",
@@ -51,15 +41,13 @@ def test_add_course(client):
     assert response.status_code == 200
     assert b"Database Systems" in response.data
 
-    courses = get_subjects()
+    courses = get_subjects(user_id=user_id)
 
     assert len(courses) == 1
     assert courses[0]["code"] == "DB101"
 
 
-
-
-def test_empty_course(client):
+def test_empty_course(client, user_id):
 
     response = client.post(
         "/courses/add",
@@ -71,14 +59,17 @@ def test_empty_course(client):
 
     assert response.status_code == 400
     assert b"All fields are required" in response.data
-    assert len(get_subjects()) == 0
+
+    assert len(get_subjects(user_id=user_id)) == 0
 
 
+def test_duplicate_course_code(client, user_id):
 
-
-def test_duplicate_course_code(client):
-
-    add_subject("Software Engineering", "SE101")
+    add_subject(
+        "Software Engineering",
+        "SE101",
+        user_id=user_id
+    )
 
     response = client.post(
         "/courses/add",
@@ -90,16 +81,16 @@ def test_duplicate_course_code(client):
 
     assert response.status_code == 400
     assert b"Course code already exists" in response.data
-    assert len(get_subjects()) == 1
+
+    assert len(get_subjects(user_id=user_id)) == 1
 
 
-
-
-def test_edit_course(client):
+def test_edit_course(client, user_id):
 
     course_id = add_subject(
         "Software Engineering",
-        "SE101"
+        "SE101",
+        user_id=user_id
     )
 
     response = client.post(
@@ -113,19 +104,21 @@ def test_edit_course(client):
 
     assert response.status_code == 200
 
-    courses = get_subjects()
+    courses = get_subjects(user_id=user_id)
 
-    assert courses[0]["name"] == "Advanced Software Engineering"
+    assert courses[0]["name"] == (
+        "Advanced Software Engineering"
+    )
+
     assert courses[0]["code"] == "SE102"
 
 
-
-
-def test_delete_course(client):
+def test_delete_course(client, user_id):
 
     course_id = add_subject(
         "Computer Networks",
-        "CN101"
+        "CN101",
+        user_id=user_id
     )
 
     response = client.post(
@@ -134,9 +127,8 @@ def test_delete_course(client):
     )
 
     assert response.status_code == 200
-    assert len(get_subjects()) == 0
 
-
+    assert len(get_subjects(user_id=user_id)) == 0
 
 
 def test_course_not_found(client):
@@ -146,22 +138,25 @@ def test_course_not_found(client):
     assert response.status_code == 404
 
 
-
-
-
-
-def test_delete_linked_course(client):
+def test_delete_linked_course(client, user_id):
 
     course_id = add_subject(
         "Software Engineering",
-        "SE101"
+        "SE101",
+        user_id=user_id
     )
 
-    add_lecture(course_id, "Introduction", 60)
+    add_lecture(
+        course_id,
+        "Introduction",
+        60,
+        user_id=user_id
+    )
 
     response = client.post(
         f"/courses/delete/{course_id}"
     )
 
     assert response.status_code == 400
-    assert len(get_subjects()) == 1
+
+    assert len(get_subjects(user_id=user_id)) == 1

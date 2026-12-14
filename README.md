@@ -1,5 +1,8 @@
 
 # Smart Study Planner
+## Live Demo
+
+[Visit Smart Study Planner](https://smartstudyplanner.pythonanywhere.com)
 
 ![Python](https://img.shields.io/badge/Python-3.13-blue)
 ![Flask](https://img.shields.io/badge/Flask-Web_Framework-black)

@@ -1,5 +1,8 @@
 
-import sqlite3
+from database.errors import (
+    SQLITE_INTEGRITY_ERROR,
+    POSTGRES_INTEGRITY_ERROR
+)
 
 from secrets import compare_digest
 from flask import Blueprint, request, jsonify, g, session
@@ -46,7 +49,8 @@ def handle_linked_sessions(error):
     return jsonify({"error": str(error)}), 409
 
 
-@lectures_bp.errorhandler(sqlite3.IntegrityError)
+@lectures_bp.errorhandler(SQLITE_INTEGRITY_ERROR)
+@lectures_bp.errorhandler(POSTGRES_INTEGRITY_ERROR)
 def handle_database_error(error):
     return jsonify({
         "error": "Database constraint violation"

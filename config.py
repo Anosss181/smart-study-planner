@@ -1,3 +1,4 @@
+
 import os
 
 from datetime import timedelta
@@ -22,7 +23,8 @@ def configure_app(app, test_config=None):
     app.config.update(
         SECRET_KEY=os.environ.get("SECRET_KEY"),
         SESSION_COOKIE_SECURE=(
-            os.environ.get("APP_ENV") == "production"
+            os.environ.get("APP_ENV", "").lower()
+            == "production"
         )
     )
 

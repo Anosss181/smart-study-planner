@@ -1,5 +1,5 @@
 
-import sqlite3
+from database.errors import INTEGRITY_ERRORS
 
 from flask import (
     Blueprint, render_template,
@@ -52,7 +52,7 @@ def create_course():
                 user_id=user_id
             )
 
-        except sqlite3.IntegrityError:
+        except INTEGRITY_ERRORS:
             return render_template(
                 "add_course.html",
                 error="Course code already exists."
@@ -98,7 +98,7 @@ def edit_course(course_id):
                 user_id=user_id
             )
 
-        except sqlite3.IntegrityError:
+        except INTEGRITY_ERRORS:
             return render_template(
                 "edit_course.html",
                 course=course,
@@ -134,7 +134,7 @@ def delete_course(course_id):
             user_id=user_id
         )
 
-    except sqlite3.IntegrityError:
+    except INTEGRITY_ERRORS:
         return render_template(
             "courses.html",
             courses=get_subjects(user_id=user_id),

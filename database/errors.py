@@ -1,0 +1,10 @@
+import sqlite3
+import psycopg
+
+SQLITE_INTEGRITY_ERROR = sqlite3.IntegrityError
+POSTGRES_INTEGRITY_ERROR = psycopg.IntegrityError
+
+INTEGRITY_ERRORS = (
+    SQLITE_INTEGRITY_ERROR,
+    POSTGRES_INTEGRITY_ERROR
+)

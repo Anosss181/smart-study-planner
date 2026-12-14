@@ -1,4 +1,4 @@
-import sqlite3
+from database.errors import INTEGRITY_ERRORS
 
 from werkzeug.security import (
     generate_password_hash,
@@ -50,7 +50,7 @@ def register_user(
             password_hash
         )
 
-    except sqlite3.IntegrityError:
+    except INTEGRITY_ERRORS:
         if get_user_by_email(email) is not None:
             return None, {
                 "email": "This email is already registered."

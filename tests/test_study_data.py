@@ -8,7 +8,8 @@ from database.operations import (
     add_subject,
     get_exams,
     get_lectures,
-    get_availability
+    get_availability,
+    get_weekly_availability
 )
 from routes.study_data import study_data_bp
 from routes.schedule import schedule_bp
@@ -102,6 +103,7 @@ def test_invalid_lecture_subject_id_not_saved(
     assert response.status_code == 400
     assert get_lectures() == []
 
+
 @pytest.mark.parametrize("invalid_date", [
     "2027-02-30",
     "2027-13-01",
@@ -120,6 +122,8 @@ def test_invalid_availability_date_not_saved(
 
     assert response.status_code == 400
     assert get_availability() == []
+
+
 @pytest.mark.parametrize("start_time, end_time", [
     ("25:00", "26:00"),
     ("09:75", "10:00"),
@@ -152,3 +156,45 @@ def test_nonexistent_exam_subject_not_saved(client):
     assert response.status_code == 400
     assert b"Subject not found." in response.data
     assert get_exams() == []
+
+
+# Weekly Availability Regression Tests
+
+def test_weekly_availability_is_saved_successfully(client):
+    response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": ["Wednesday"],
+            "start_time": ["09:00"],
+            "end_time": ["12:00"]
+        }
+    )
+
+    assert response.status_code == 200
+
+    saved_availability = get_weekly_availability()
+
+    assert len(saved_availability) == 1
+    assert saved_availability[0]["day"] == "Wednesday"
+    assert saved_availability[0]["start_time"] == "09:00"
+    assert saved_availability[0]["end_time"] == "12:00"
+
+
+def test_saved_weekly_availability_is_displayed_again(client):
+    save_response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": ["Wednesday"],
+            "start_time": ["09:00"],
+            "end_time": ["12:00"]
+        }
+    )
+
+    assert save_response.status_code == 200
+
+    response = client.get("/availability")
+
+    assert response.status_code == 200
+    assert b"Wednesday" in response.data
+    assert b"09:00" in response.data
+    assert b"12:00" in response.data

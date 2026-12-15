@@ -1,4 +1,7 @@
-import sqlite3
+from database.errors import (
+    SQLITE_INTEGRITY_ERROR,
+    POSTGRES_INTEGRITY_ERROR
+)
 from datetime import date
 
 from hmac import compare_digest
@@ -60,7 +63,8 @@ def require_authenticated_user():
 # Error Handling
 # =========================
 
-@exams_bp.errorhandler(sqlite3.IntegrityError)
+@exams_bp.errorhandler(SQLITE_INTEGRITY_ERROR)
+@exams_bp.errorhandler(POSTGRES_INTEGRITY_ERROR)
 def handle_database_error(error):
     return jsonify({
         "error": "Database constraint violation"

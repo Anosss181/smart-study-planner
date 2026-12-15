@@ -1,5 +1,8 @@
 
 # Smart Study Planner
+## Live Demo
+
+[Visit Smart Study Planner](https://smartstudyplanner.pythonanywhere.com)
 
 ![Python](https://img.shields.io/badge/Python-3.13-blue)
 ![Flask](https://img.shields.io/badge/Flask-Web_Framework-black)
@@ -358,6 +361,13 @@ The automated CI pipeline is operational.
 
 https://github.com/Anosss181/smart-study-planner
 
+## Deployment
+
+The Smart Study Planner is deployed and available online using PythonAnywhere.
+
+**Live Website:** https://smartstudyplanner.pythonanywhere.com
+
+The deployed application currently uses SQLite for data storage.
 ---
 
 Developed as a university Software Engineering

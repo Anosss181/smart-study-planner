@@ -1,5 +1,7 @@
 
 from contextlib import closing
+from datetime import date
+
 from database.db import get_connection
 
 
@@ -7,11 +9,28 @@ from database.db import get_connection
 # Database Helpers
 # =========================
 
+def _validate_inserted_id(inserted_id):
+    if type(inserted_id) is not int or inserted_id <= 0:
+        raise ValueError("Could not determine inserted record ID.")
+
+    return inserted_id
+
+
 def execute_write(query, params=()):
     with closing(get_connection()) as conn:
         with conn:
+            if getattr(conn, "is_postgres", False):
+                query = query.rstrip().rstrip(";") + " RETURNING id"
+                cursor = conn.execute(query, params)
+                row = cursor.fetchone()
+
+                if row is None:
+                    raise ValueError("Could not determine inserted record ID.")
+
+                return _validate_inserted_id(row["id"])
+
             cursor = conn.execute(query, params)
-            return cursor.lastrowid
+            return _validate_inserted_id(cursor.lastrowid)
 
 
 def execute_read(query, params=()):
@@ -37,6 +56,22 @@ def validate_user_id(user_id):
 def execute_owned_insert(query, params=()):
     with closing(get_connection()) as conn:
         with conn:
+            if getattr(conn, "is_postgres", False):
+                query = query.rstrip().rstrip(";") + " RETURNING id"
+                cursor = conn.execute(query, params)
+
+                if cursor.rowcount != 1:
+                    raise ValueError(
+                        "Record not found or access denied."
+                    )
+
+                row = cursor.fetchone()
+
+                if row is None:
+                    raise ValueError("Could not determine inserted record ID.")
+
+                return _validate_inserted_id(row["id"])
+
             cursor = conn.execute(query, params)
 
             if cursor.rowcount != 1:
@@ -44,7 +79,7 @@ def execute_owned_insert(query, params=()):
                     "Record not found or access denied."
                 )
 
-            return cursor.lastrowid
+            return _validate_inserted_id(cursor.lastrowid)
 
 
 # =========================
@@ -60,14 +95,29 @@ def add_user(username, email, password_hash):
 
     with closing(get_connection()) as conn:
         with conn:
-            cursor = conn.execute(
-                """INSERT INTO users
-                   (username, email, password_hash)
-                   VALUES (?, ?, ?)""",
-                (username, email, password_hash)
-            )
+            if getattr(conn, "is_postgres", False):
+                cursor = conn.execute(
+                    """INSERT INTO users
+                       (username, email, password_hash)
+                       VALUES (?, ?, ?)
+                       RETURNING id""",
+                    (username, email, password_hash)
+                )
+                row = cursor.fetchone()
 
-            user_id = cursor.lastrowid
+                if row is None:
+                    raise ValueError("Could not determine inserted user ID.")
+
+                user_id = _validate_inserted_id(row["id"])
+
+            else:
+                cursor = conn.execute(
+                    """INSERT INTO users
+                       (username, email, password_hash)
+                       VALUES (?, ?, ?)""",
+                    (username, email, password_hash)
+                )
+                user_id = _validate_inserted_id(cursor.lastrowid)
 
             conn.execute(
                 """INSERT INTO user_preferences
@@ -331,15 +381,30 @@ def delete_lecture(lecture_id, *, user_id):
 
     with closing(get_connection()) as conn:
         with conn:
-            conn.execute("BEGIN IMMEDIATE")
+            if not getattr(conn, "is_postgres", False):
+                conn.execute("BEGIN IMMEDIATE")
+
+                lecture_query = """
+                    SELECT lectures.id
+                    FROM lectures
+                    JOIN subjects
+                        ON lectures.subject_id = subjects.id
+                    WHERE lectures.id = ?
+                        AND subjects.user_id = ?
+                """
+            else:
+                lecture_query = """
+                    SELECT lectures.id
+                    FROM lectures
+                    JOIN subjects
+                        ON lectures.subject_id = subjects.id
+                    WHERE lectures.id = ?
+                        AND subjects.user_id = ?
+                    FOR UPDATE OF lectures
+                """
 
             lecture = conn.execute(
-                """SELECT lectures.id
-                   FROM lectures
-                   JOIN subjects
-                       ON lectures.subject_id = subjects.id
-                   WHERE lectures.id = ?
-                       AND subjects.user_id = ?""",
+                lecture_query,
                 (lecture_id, user_id)
             ).fetchone()
 
@@ -410,15 +475,17 @@ def get_exams(*, user_id):
 def get_upcoming_exams(*, user_id):
     validate_user_id(user_id)
 
+    today = date.today().isoformat()
+
     return execute_read(
         """SELECT exams.*, subjects.name AS subject_name
            FROM exams
            JOIN subjects
                ON exams.subject_id = subjects.id
            WHERE subjects.user_id = ?
-               AND exam_date >= date('now', 'localtime')
+               AND exam_date >= ?
            ORDER BY exams.exam_date""",
-        (user_id,)
+        (user_id, today)
     )
 
 
@@ -452,8 +519,6 @@ def get_exam_by_id(exam_id, *, user_id):
 
 
 def update_exam(exam_id, title, exam_date, *, user_id):
-    from datetime import date
-
     _validate_exam_identity(exam_id, user_id)
 
     if not isinstance(title, str) or not title.strip():
@@ -685,6 +750,7 @@ def delete_study_session(session_id, *, user_id):
 
 def get_study_hours(*, user_id):
     validate_user_id(user_id)
+
     if user_id > 9223372036854775807:
         raise ValueError("Invalid user ID.")
 
@@ -730,8 +796,10 @@ def get_study_hours(*, user_id):
         )
     }
 
+
 def get_session_statistics(*, user_id):
     validate_user_id(user_id)
+
     if user_id > 9223372036854775807:
         raise ValueError("Invalid user ID.")
 
@@ -759,8 +827,10 @@ def get_session_statistics(*, user_id):
         "incomplete_sessions": sessions[0]["incomplete_sessions"]
     }
 
+
 def get_course_progress(*, user_id):
     validate_user_id(user_id)
+
     if user_id > 9223372036854775807:
         raise ValueError("Invalid user ID.")
 

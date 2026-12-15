@@ -1,10 +1,16 @@
 
+import uuid
 import os
 from urllib.parse import urlparse
 
 import pytest
 
 from database import db
+from database.operations import (
+    add_user,
+    get_user_preferences,
+    update_user_preferences,
+)
 
 
 @pytest.fixture
@@ -57,6 +63,7 @@ def test_postgres_schema_tables(postgres_connection):
 
     expected_tables = {
         "users",
+        "user_preferences",
         "subjects",
         "lectures",
         "exams",
@@ -66,6 +73,40 @@ def test_postgres_schema_tables(postgres_connection):
     }
 
     assert expected_tables.issubset(table_names)
+
+
+def test_postgres_add_user_creates_default_preferences(
+    postgres_connection
+):
+    user_id = add_user(
+        "Preferences Test User",
+        f"preferences-{uuid.uuid4()}@example.com",
+        "test-hash"
+    )
+
+    preferences = get_user_preferences(user_id)
+
+    assert preferences["session_duration"] == 60
+    assert preferences["break_duration"] == 10
+
+
+def test_postgres_update_user_preferences(postgres_connection):
+    user_id = add_user(
+        "Update Preferences User",
+        f"update-preferences-{uuid.uuid4()}@example.com",
+        "test-hash"
+    )
+
+    update_user_preferences(
+        user_id,
+        session_duration=45,
+        break_duration=15
+    )
+
+    preferences = get_user_preferences(user_id)
+
+    assert preferences["session_duration"] == 45
+    assert preferences["break_duration"] == 15
 
 
 def test_postgres_insert_and_read(postgres_connection):

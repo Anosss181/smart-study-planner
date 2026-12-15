@@ -8,7 +8,8 @@ from database.operations import (
     get_availability,
     get_weekly_availability,
     get_study_sessions,
-    add_study_session
+    add_study_session,
+    get_user_preferences
 )
 
 from services.scheduler import generate_schedule
@@ -126,7 +127,7 @@ def prepare_availability(exams, *, user_id):
 def show_schedule():
 
     user_id = g.user["id"]
-
+    preferences = get_user_preferences(user_id=user_id)
     unscheduled = []
     generated_count = 0
 
@@ -147,7 +148,9 @@ def show_schedule():
             availability=prepared_availability,
             existing_sessions=get_study_sessions(
                 user_id=user_id
-            )
+            ),
+            session_minutes=preferences["session_duration"],
+            break_minutes=preferences["break_duration"]
         )
 
         for session in result["sessions"]:

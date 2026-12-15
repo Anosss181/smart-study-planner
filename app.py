@@ -20,6 +20,7 @@ from routes.lectures import lectures_bp
 from routes.schedule import schedule_bp
 from routes.study_data import study_data_bp
 from routes.exams import exams_bp
+from routes.settings import settings_bp
 
 from utils.auth_guard import protect_application
 
@@ -41,7 +42,7 @@ def create_app(test_config=None):
     app.register_blueprint(schedule_bp)
     app.register_blueprint(study_data_bp)
     app.register_blueprint(exams_bp)
-
+    app.register_blueprint(settings_bp)
     # Apply authentication and CSRF protection.
     protect_application(app)
 

@@ -12,6 +12,24 @@ CREATE TABLE IF NOT EXISTS users (
 
 
 -- =========================
+-- User Preferences
+-- =========================
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id BIGINT PRIMARY KEY,
+    session_duration BIGINT NOT NULL DEFAULT 60
+        CHECK (session_duration BETWEEN 15 AND 180),
+    break_duration BIGINT NOT NULL DEFAULT 10
+        CHECK (break_duration BETWEEN 0 AND 60),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+INSERT INTO user_preferences (user_id)
+SELECT id FROM users
+ON CONFLICT (user_id) DO NOTHING;
+
+
+-- =========================
 -- Subjects
 -- =========================
 

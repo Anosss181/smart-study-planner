@@ -10,6 +10,18 @@ CREATE TABLE IF NOT EXISTS users (
     password_hash TEXT NOT NULL
 );
 
+-- =========================
+-- User Preferences
+-- =========================
+
+CREATE TABLE IF NOT EXISTS user_preferences (
+    user_id INTEGER PRIMARY KEY,
+    session_duration INTEGER NOT NULL DEFAULT 60
+        CHECK (session_duration BETWEEN 15 AND 180),
+    break_duration INTEGER NOT NULL DEFAULT 10
+        CHECK (break_duration BETWEEN 0 AND 60),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
 
 -- =========================
 -- Subjects

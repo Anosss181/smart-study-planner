@@ -41,7 +41,9 @@ from database.operations import (
     add_study_session,
     get_study_sessions,
     complete_study_session,
-    delete_study_session
+    delete_study_session,
+    get_user_preferences,
+    update_user_preferences,
 )
 
 
@@ -207,6 +209,77 @@ class TestDatabase(unittest.TestCase):
     # =========================
     # User Management Tests
     # =========================
+    def test_user_preferences_defaults(self):
+        preferences = get_user_preferences(
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            preferences["session_duration"], 60
+        )
+        self.assertEqual(
+            preferences["break_duration"], 10
+        )
+
+    def test_update_user_preferences(self):
+        preferences = update_user_preferences(
+            session_duration=90,
+            break_duration=15,
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            preferences["session_duration"], 90
+        )
+        self.assertEqual(
+            preferences["break_duration"], 15
+        )
+
+    def test_invalid_session_duration(self):
+        invalid_durations = [14, 181, True, 60.5, "60", None]
+
+        for duration in invalid_durations:
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValueError):
+                    update_user_preferences(
+                        session_duration=duration,
+                        break_duration=10,
+                        user_id=self.user_id
+                    )
+
+
+    def test_invalid_break_duration(self):
+        invalid_durations = [-1, 61, True, 10.5, "10", None]
+
+        for duration in invalid_durations:
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValueError):
+                    update_user_preferences(
+                        session_duration=60,
+                        break_duration=duration,
+                        user_id=self.user_id
+                    )
+
+    def test_user_preferences_are_independent(self):
+        update_user_preferences(
+            session_duration=90,
+            break_duration=15,
+            user_id=self.user_id
+        )
+
+        first_user = get_user_preferences(
+            user_id=self.user_id
+        )
+
+        second_user = get_user_preferences(
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(first_user["session_duration"], 90)
+        self.assertEqual(first_user["break_duration"], 15)
+
+        self.assertEqual(second_user["session_duration"], 60)
+        self.assertEqual(second_user["break_duration"], 10)
 
     def test_create_user(self):
         user_id = add_user(
@@ -883,11 +956,11 @@ class TestDatabase(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 1
+                db.get_schema_version(conn), 2
             )
 
             self.assertEqual(
-                len(db.get_tables(conn)), 7
+                len(db.get_tables(conn)), 8
             )
 
             self.assertEqual(

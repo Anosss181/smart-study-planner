@@ -1,12 +1,19 @@
 
+import os
 import sqlite3
 from pathlib import Path
 
 
-DB_PATH = Path(__file__).resolve().parent / "study_planner.db"
+DB_PATH = Path(
+    os.environ.get(
+        "DB_PATH",
+        Path(__file__).resolve().parent / "study_planner.db"
+    )
+)
+
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 LEGACY_TABLES = (
     "subjects",
@@ -106,6 +113,7 @@ def migrate_database(conn, legacy_owner=None):
             f"ALTER TABLE {table} RENAME TO legacy_{table}"
         )
 
+    # Create the new schema objects.
     apply_schema(conn)
 
     owner_id = None
@@ -196,6 +204,17 @@ def migrate_database(conn, legacy_owner=None):
         FROM legacy_weekly_availability
     """, (owner_id,))
 
+    # Create default preferences for migrated users.
+    conn.execute("""
+        INSERT OR IGNORE INTO user_preferences (
+            user_id,
+            session_duration,
+            break_duration
+        )
+        SELECT id, 60, 10
+        FROM users
+    """)
+
     # Verify that all original records were preserved.
     for table in LEGACY_TABLES:
         count = conn.execute(
@@ -250,6 +269,24 @@ def migrate_database(conn, legacy_owner=None):
     verify_database(conn)
 
 
+def migrate_v1_to_v2(conn):
+    # Create new schema objects.
+    apply_schema(conn)
+
+    # Give every existing user default preferences.
+    conn.execute("""
+        INSERT OR IGNORE INTO user_preferences (
+            user_id,
+            session_duration,
+            break_duration
+        )
+        SELECT id, 60, 10
+        FROM users
+    """)
+
+    verify_database(conn)
+
+
 def init_db(legacy_owner=None):
     conn = get_connection()
 
@@ -282,8 +319,25 @@ def init_db(legacy_owner=None):
                 f"PRAGMA user_version = {SCHEMA_VERSION}"
             )
 
-        elif version == SCHEMA_VERSION:
+        elif version == 1:
             expected_tables = set(LEGACY_TABLES) | {"users"}
+
+            if not expected_tables.issubset(tables):
+                raise RuntimeError(
+                    "Required database tables are missing."
+                )
+
+            migrate_v1_to_v2(conn)
+
+            conn.execute(
+                f"PRAGMA user_version = {SCHEMA_VERSION}"
+            )
+
+        elif version == SCHEMA_VERSION:
+            expected_tables = (
+                set(LEGACY_TABLES)
+                | {"users", "user_preferences"}
+            )
 
             if not expected_tables.issubset(tables):
                 raise RuntimeError(

@@ -11,6 +11,7 @@ def generate_schedule(
     availability,
     existing_sessions,
     session_minutes=SESSION_MINUTES,
+    break_minutes=0,
     current_datetime=None,
 ):
 
@@ -25,9 +26,15 @@ def generate_schedule(
     if current_datetime is None:
         current_datetime = datetime.now()
 
-    if session_minutes <= 0:
-        raise ValueError("Session duration must be positive.")
-
+    if (
+        type(session_minutes) is not int
+        or not 15 <= session_minutes <= 180
+    ):
+        raise ValueError(
+            "Session duration must be between 15 and 180."
+        )
+    if type(break_minutes) is not int or not 0 <= break_minutes <= 60:
+        raise ValueError("Break duration must be between 0 and 60.")
     # Find the nearest valid exam date for each subject
     exam_dates = {}
 
@@ -147,10 +154,12 @@ def generate_schedule(
                 session["end_time"], "%H:%M"
             )
 
-            if busy_start < slot["end"] and busy_end > slot["start"]:
+            break_end = busy_end + timedelta(minutes=break_minutes)
+
+            if busy_start < slot["end"] and break_end > slot["start"]:
                 busy.append((
                     max(busy_start, slot["start"]),
-                    min(busy_end, slot["end"])
+                    min(break_end, slot["end"])
                 ))
 
         busy.sort()
@@ -189,6 +198,7 @@ def generate_schedule(
 
     generated = []
     unscheduled = []
+    last_session_end_by_date = {}
 
     # Allocate available time to lectures
     for lecture in pending:
@@ -212,6 +222,16 @@ def generate_schedule(
 
             if slot["date"] >= deadline:
                 continue
+
+            next_allowed_start = last_session_end_by_date.get(
+                slot["date"]
+            )
+
+            if next_allowed_start is not None:
+                slot["start"] = max(
+                    slot["start"],
+                    next_allowed_start
+                )
 
             while remaining > 0:
                 available_minutes = int(
@@ -237,8 +257,15 @@ def generate_schedule(
                     "end_time": session_end.strftime("%H:%M")
                 })
 
-                slot["start"] = session_end
                 remaining -= duration
+                slot["start"] = session_end
+
+                next_allowed_start = session_end + timedelta(
+                    minutes=break_minutes
+                )
+
+                last_session_end_by_date[slot["date"]] = next_allowed_start
+                slot["start"] = next_allowed_start
 
         if remaining > 0:
             unscheduled.append({

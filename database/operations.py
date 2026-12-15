@@ -58,12 +58,25 @@ def add_user(username, email, password_hash):
     if not username or not email or not password_hash:
         raise ValueError("All user fields are required.")
 
-    return execute_write(
-        """INSERT INTO users
-           (username, email, password_hash)
-           VALUES (?, ?, ?)""",
-        (username, email, password_hash)
-    )
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.execute(
+                """INSERT INTO users
+                   (username, email, password_hash)
+                   VALUES (?, ?, ?)""",
+                (username, email, password_hash)
+            )
+
+            user_id = cursor.lastrowid
+
+            conn.execute(
+                """INSERT INTO user_preferences
+                   (user_id, session_duration, break_duration)
+                   VALUES (?, 60, 10)""",
+                (user_id,)
+            )
+
+            return user_id
 
 
 def get_user_by_id(user_id):
@@ -88,6 +101,65 @@ def get_user_by_email(email):
     )
 
     return users[0] if users else None
+
+
+# =========================
+# User Preferences
+# =========================
+
+def get_user_preferences(*, user_id):
+    validate_user_id(user_id)
+
+    preferences = execute_read(
+        """SELECT session_duration, break_duration
+           FROM user_preferences
+           WHERE user_id = ?""",
+        (user_id,)
+    )
+
+    if preferences:
+        return preferences[0]
+
+    return {
+        "session_duration": 60,
+        "break_duration": 10
+    }
+
+
+def update_user_preferences(
+    session_duration,
+    break_duration,
+    *,
+    user_id
+):
+    validate_user_id(user_id)
+
+    if (
+        type(session_duration) is not int
+        or not 15 <= session_duration <= 180
+    ):
+        raise ValueError("Session duration must be between 15 and 180.")
+
+    if (
+        type(break_duration) is not int
+        or not 0 <= break_duration <= 60
+    ):
+        raise ValueError("Break duration must be between 0 and 60.")
+
+    with closing(get_connection()) as conn:
+        with conn:
+            cursor = conn.execute(
+                """UPDATE user_preferences
+                   SET session_duration = ?,
+                       break_duration = ?
+                   WHERE user_id = ?""",
+                (session_duration, break_duration, user_id)
+            )
+
+            if cursor.rowcount == 0:
+                raise ValueError("User preferences not found.")
+
+    return get_user_preferences(user_id=user_id)
 
 
 # =========================

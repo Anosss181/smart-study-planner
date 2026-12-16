@@ -84,7 +84,7 @@ def test_postgres_add_user_creates_default_preferences(
         "test-hash"
     )
 
-    preferences = get_user_preferences(user_id)
+    preferences = get_user_preferences(user_id=user_id)
 
     assert preferences["session_duration"] == 60
     assert preferences["break_duration"] == 10
@@ -98,12 +98,12 @@ def test_postgres_update_user_preferences(postgres_connection):
     )
 
     update_user_preferences(
-        user_id,
         session_duration=45,
-        break_duration=15
+        break_duration=15,
+        user_id=user_id
     )
 
-    preferences = get_user_preferences(user_id)
+    preferences = get_user_preferences(user_id=user_id)
 
     assert preferences["session_duration"] == 45
     assert preferences["break_duration"] == 15

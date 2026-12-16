@@ -19,8 +19,10 @@ This directory records sprint progress, blockers, decisions and actual team meet
 | [2026-12-07 to 2026-12-12](2026-12-07-to-12-progress.md) | Repository progress log | Verified GitHub history; not meeting minutes |
 | [2026-12-13 to 2026-12-14](2026-12-13-to-14-progress.md) | Repository progress log | Verified GitHub history and reported local tests; not meeting minutes |
 | [Meeting record template](meeting-template.md) | Reusable planning, check-in, review and retrospective template | Unfilled; not evidence of a meeting |
+| [14 December academic acceptance review](2026-12-14-academic-acceptance-review.md) | Asynchronous technical review | Verified issue discussions and acceptance decisions |
+| [15–16 December progress](2026-12-15-to-16-progress.md) | Repository progress log | Verified repository history; not meeting minutes |
 
-Actual meeting minutes are not yet included in this initial record set. Add each verified meeting as a separate dated file, e.g. `2026-12-14-sprint-planning.md` if that meeting really occurred on that date. If discussion takes place asynchronously, label it as such and record only confirmed contributors and their responses. Record the actual time/date or date range, participants, decisions, action owners and evidence. Do not infer attendance from GitHub usernames.
+An asynchronous technical acceptance review is now documented. Team-wide sprint planning, review and retrospective records are still pending.Add each verified meeting as a separate dated file, e.g. `2026-12-14-sprint-planning.md` if that meeting really occurred on that date. If discussion takes place asynchronously, label it as such and record only confirmed contributors and their responses. Record the actual time/date or date range, participants, decisions, action owners and evidence. Do not infer attendance from GitHub usernames.
 
 ## Team and backlog ownership
 

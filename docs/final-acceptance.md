@@ -1,10 +1,10 @@
 # Smart Study Planner — System Acceptance Testing
 
-**Issue:** [#77](https://github.com/Anosss181/smart-study-planner/issues/77)  
-**Initial review date:** 2026-12-16  
-**Application baseline:** [`4f5cddd`](https://github.com/Anosss181/smart-study-planner/commit/4f5cddd652befe5921894b7e69fca4e01221565e)  
-**Reference:** [SRS](SRS.md) · [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2)  
-**Overall verdict:** PRELIMINARY — final acceptance not granted.
+- **Issue:** [#77](https://github.com/Anosss181/smart-study-planner/issues/77)
+- **Initial review date:** 2026-12-16
+- **Initial application baseline:** [`4f5cddd`](https://github.com/Anosss181/smart-study-planner/commit/4f5cddd652befe5921894b7e69fca4e01221565e)
+- **Reference:** [SRS](SRS.md) · [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2)
+- **Overall verdict:** PRELIMINARY — final acceptance not granted.
 
 ## 1. Scope and evidence rules
 
@@ -26,11 +26,31 @@ Status definitions: PASS = executed with observed expected result; FAIL = execut
 
 | Run | Revision | Environment | Date / tester | Result / evidence |
 | --- | --- | --- | --- | --- |
-| Local regression | Record HEAD | SQLite / isolated test fixtures | Pending | NOT RUN |
-| PostgreSQL integration | Record HEAD | Disposable dedicated PostgreSQL test database | Pending | NOT RUN |
+| Local regression after test fix | Local fix working tree, subsequently committed as `8a0bb8f` | Windows, Python 3.15.0; isolated SQLite fixtures and local PostgreSQL 17.12 | 16 Dec 2026 / Anas | PASS — 381 passed, 50 subtests passed, 0 skipped, 0 failures; 71.97 s |
+| PostgreSQL integration before fix | Local pre-fix working tree; exact execution HEAD not recorded | Windows, Python 3.15.0; dedicated local PostgreSQL 17.12 | 16 Dec 2026 / Anas | FAIL — 4 passed, 2 failed; 1.67 s; [#107](https://github.com/Anosss181/smart-study-planner/issues/107) |
+| PostgreSQL integration after fix | Local fix working tree, subsequently committed as `8a0bb8f` | Same dedicated local PostgreSQL test environment | 16 Dec 2026 / Anas | PASS — 6 passed, 0 skipped, 0 failures; 2.18 s |
 | Local functional browser | Record HEAD | Separate development SQLite database | Pending | NOT RUN |
 | Live smoke and functional acceptance | Confirm deployed revision | PythonAnywhere / test accounts | Pending | NOT RUN |
 | Final regression and CI/CD | Final release revision | Local and CI | Pending | BLOCKED — remaining features |
+
+### 3.1 PostgreSQL defect investigation and resolution — 16 December 2026
+
+The initial PostgreSQL-specific run exposed two `TypeError` failures: `get_user_preferences` received a positional argument despite requiring keyword-only `user_id`, and `update_user_preferences` received multiple values for `session_duration`. Connectivity, schema, insert/read and foreign-key tests passed before the fix. The defect was recorded separately as [#107](https://github.com/Anosss181/smart-study-planner/issues/107).
+
+The fix corrected three calls in `tests/test_postgresql.py` without changing application source or existing assertions. All six PostgreSQL tests then passed, followed by the full regression suite with no skipped or failed tests. The local change was transferred to `fix/postgresql-preference-tests` as [`6a97209`](https://github.com/Anosss181/smart-study-planner/commit/6a97209e25893124a2f1fb13948e0e0896593d42) and merged through [PR #108](https://github.com/Anosss181/smart-study-planner/pull/108) into `main` at [`749772d`](https://github.com/Anosss181/smart-study-planner/commit/749772deb51bb8fa85162a6d007c865921814a72). Issue #107 is closed.
+
+| PostgreSQL case | Before fix | After fix |
+| --- | --- | --- |
+| Connection | PASS | PASS |
+| Schema tables | PASS | PASS |
+| Default user preferences | FAIL | PASS |
+| Update user preferences | FAIL | PASS |
+| Insert and read | PASS | PASS |
+| Foreign-key constraint | PASS | PASS |
+
+Evidence: local terminal results supplied by Anas; the PR records the fix and local regression results. The dedicated PostgreSQL database was local, not the production database. The tests ran before the fix was committed; the commit references identify the recorded change, not a separately executed post-merge run. Both PR test checks succeeded, but the CI workflow does not provision PostgreSQL, so those checks do not establish PostgreSQL coverage. No formal GitHub peer approval was recorded for PR #108 when checked after merge.
+
+The local tests used Python 3.15.0; CI uses Python 3.13. Repeat the PostgreSQL and full regression suites on the final integrated revision using the supported Python 3.13 environment. These results do not verify the actual production backend, browser behavior or persistence after deployment.
 
 ## 4. Functional acceptance matrix
 
@@ -58,7 +78,7 @@ Run the following against test data, first on an isolated local database and the
 | ID | SRS trace | Check / expected result | Status |
 | --- | --- | --- | --- |
 | AT-15 | NFR-SEC-01–06; NFR-REL-01 | Verify password hashing, authorization, CSRF, cookie flags, session rotation, missing-secret rejection, debug disabled, HTTPS and request-size limit using appropriate isolated tests and browser inspection. | NOT RUN |
-| AT-16 | NFR-DATA-01–02 | Run SQLite integrity/migration regression and PostgreSQL tests on a disposable database; verify constraints and migration rollback. | NOT RUN |
+| AT-16 | NFR-DATA-01–02 | Run SQLite integrity/migration regression and PostgreSQL tests on a disposable database; verify constraints and migration rollback. | PREVIOUS — local regression and all six PostgreSQL tests passed after #107; repeat on final release |
 | AT-17 | NFR-DATA-03 | Save test records; coordinate an authorized restart/redeploy with Aliaa; confirm records persist and backend configuration is documented. Verify backup/restore only in a separate test environment. | NOT RUN |
 | AT-18 | NFR-USE-01 | Desktop and mobile (~1280 px / 375 px) authentication, forms, navigation, calendar, validation and deletion confirmation remain usable. | NOT RUN |
 | AT-19 | NFR-PERF-01 | Agree representative workload and targets with team, measure dashboard and schedule generation; SRS proposed 2 s and 5 s respectively, not an agreed or measured result. | NOT RUN |
@@ -75,7 +95,7 @@ Run the following against test data, first on an isolated local database and the
 | Individual contributions | Check author/commit/PR history, distinct feature branches, atomic commits and peer reviews; gaps must be disclosed, not retroactively fabricated. |
 | GitHub Project backlog | Check board statuses against closed/open issues and outstanding dependencies. |
 | Technical documentation | Reconcile older SRS/diagrams with preferences, PostgreSQL, new availability/rescheduling and real deployment. #11, #12, #59–61, #75 remain open. |
-| Agile documentation | #65 ongoing; PR #105 adds actual asynchronous acceptance discussion and repository progress, but team-wide records still needed. |
+| Agile documentation | #65 ongoing; [PR #105](https://github.com/Anosss181/smart-study-planner/pull/105) was approved and merged; actual asynchronous acceptance discussion and repository progress are recorded, but team-wide records still needed. |
 | Final README | #76 draft PR #106; update after final integration and verify links and live URL. |
 | Student Developer Pack | Confirm required evidence with each member without publishing private account information. |
 | Demo | Rehearse register/login, academic records, availability, custom settings, schedule, rescheduling, progress/calendar, isolation and logout; prepare backup demonstration plan. |
@@ -83,7 +103,7 @@ Run the following against test data, first on an isolated local database and the
 ## 7. Defects, risks and release blockers
 
 - #43, #50, #51 and #52 remain open at the baseline. #69, #70 and #72 remain open for testing and integration.
-- The PostgreSQL module has not been executed in the reported local baseline. The current CI workflow does not provision a dedicated PostgreSQL test database. Passing SQLite tests do not establish PostgreSQL parity.
+- Six PostgreSQL tests passed locally after the #107 fix (see Section 3.1). The current CI workflow does not provision a dedicated PostgreSQL test database. Repeat on the final revision with Python 3.13; local PostgreSQL coverage does not establish full backend parity or production persistence.
 - Live application behavior, actual production database backend, persistence after restart/redeployment and backup/restore are not independently confirmed in this record.
 - #75, #65, #76 and remaining UML/user-story work must be reconciled before final delivery.
 - PR #87 needs synchronization with the integrated application before merging its remaining scheduler tests.
@@ -92,9 +112,10 @@ Add any newly discovered defect as a separate GitHub issue with steps, expected 
 
 ## 8. Final release decision
 
-Release revision: Pending.  
-Final test totals and skipped reasons: Pending.  
-Live deployment and persistence evidence: Pending.  
-Outstanding defects and agreed disposition: Pending.  
-Team acceptance / demonstration date: Pending.  
+- Release revision: Pending.
+- Final test totals and skipped reasons: Pending.
+- Live deployment and persistence evidence: Pending.
+- Outstanding defects and agreed disposition: Pending.
+- Team acceptance / demonstration date: Pending.
+
 **Verdict: NOT YET ACCEPTED.** Revisit after all mandatory requirements are verified; close #77 only after final results and team delivery evidence are recorded in a reviewed PR.

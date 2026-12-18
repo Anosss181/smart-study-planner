@@ -1,4 +1,5 @@
 
+from database.errors import INTEGRITY_ERRORS
 from flask import (
     Blueprint,
     render_template,
@@ -20,7 +21,11 @@ from database.operations import (
     get_availability,
     add_availability,
     replace_weekly_availability,
-    get_weekly_availability
+    get_weekly_availability,
+    add_availability_exception,
+    get_availability_exceptions,
+    update_availability_exception,
+    delete_availability_exception
 )
 
 
@@ -37,6 +42,9 @@ def weekly_availability_page():
     return render_template(
         "availability.html",
         weekly_availability=get_weekly_availability(
+            user_id=g.user["id"]
+        ),
+        availability_exceptions=get_availability_exceptions(
             user_id=g.user["id"]
         )
     )
@@ -300,4 +308,186 @@ def create_weekly_availability():
 
     return jsonify({
         "message": "Availability saved successfully!"
+    }), 200
+
+
+# =========================
+# Availability Exceptions
+# =========================
+
+@study_data_bp.route(
+    "/availability-exceptions/add",
+    methods=["POST"]
+)
+def create_availability_exception():
+
+    user_id = g.user["id"]
+
+    exception_date = request.form.get(
+        "exception_date", ""
+    ).strip()
+
+    exception_type = request.form.get(
+        "exception_type", ""
+    ).strip()
+
+    start = request.form.get("start_time", "").strip()
+    end = request.form.get("end_time", "").strip()
+
+    try:
+        parsed_date = date.fromisoformat(exception_date)
+
+        if parsed_date.isoformat() != exception_date:
+            raise ValueError
+
+    except (ValueError, TypeError):
+        return jsonify({
+            "error": "Please enter a valid date in YYYY-MM-DD format."
+        }), 400
+
+    if exception_type not in {"unavailable", "override"}:
+        return jsonify({
+            "error": "Invalid exception type."
+        }), 400
+
+    if exception_type == "unavailable":
+        start = None
+        end = None
+
+    else:
+        try:
+            start_time = datetime.strptime(start, "%H:%M")
+            end_time = datetime.strptime(end, "%H:%M")
+
+        except (ValueError, TypeError):
+            return jsonify({
+                "error": "Please enter valid times in HH:MM format."
+            }), 400
+
+        if (
+            start_time.strftime("%H:%M") != start
+            or end_time.strftime("%H:%M") != end
+        ):
+            return jsonify({
+                "error": "Invalid time format."
+            }), 400
+
+        if end_time <= start_time:
+            return jsonify({
+                "error": "End time must be after start time."
+            }), 400
+
+    existing_dates = {
+        item["exception_date"]
+        for item in get_availability_exceptions(user_id=user_id)
+    }
+
+    if exception_date in existing_dates:
+        return jsonify({
+            "error": "An exception already exists for this date."
+        }), 409
+
+    try:
+        add_availability_exception(
+            exception_date,
+            exception_type,
+            start,
+            end,
+            user_id=user_id
+        )
+    except INTEGRITY_ERRORS:
+        return jsonify({
+            "error": "An exception already exists for this date."
+        }), 409
+
+    return jsonify({
+        "message": "Availability exception saved successfully!"
+    }), 200
+
+
+@study_data_bp.route(
+    "/availability-exceptions/<int:exception_id>/update",
+    methods=["POST"]
+)
+def edit_availability_exception(exception_id):
+
+    user_id = g.user["id"]
+
+    exception_type = request.form.get(
+        "exception_type", ""
+    ).strip()
+
+    start = request.form.get("start_time", "").strip()
+    end = request.form.get("end_time", "").strip()
+
+    if exception_type not in {"unavailable", "override"}:
+        return jsonify({
+            "error": "Invalid exception type."
+        }), 400
+
+    if exception_type == "unavailable":
+        start = None
+        end = None
+
+    else:
+        try:
+            start_time = datetime.strptime(start, "%H:%M")
+            end_time = datetime.strptime(end, "%H:%M")
+
+        except (ValueError, TypeError):
+            return jsonify({
+                "error": "Please enter valid times in HH:MM format."
+            }), 400
+
+        if (
+            start_time.strftime("%H:%M") != start
+            or end_time.strftime("%H:%M") != end
+        ):
+            return jsonify({
+                "error": "Invalid time format."
+            }), 400
+
+        if end_time <= start_time:
+            return jsonify({
+                "error": "End time must be after start time."
+            }), 400
+
+    updated = update_availability_exception(
+        exception_id,
+        exception_type,
+        start,
+        end,
+        user_id=user_id
+    )
+
+    if updated == 0:
+        return jsonify({
+            "error": "Availability exception not found."
+        }), 404
+
+    return jsonify({
+        "message": "Availability exception updated successfully!"
+    }), 200
+
+
+@study_data_bp.route(
+    "/availability-exceptions/<int:exception_id>/delete",
+    methods=["POST"]
+)
+def remove_availability_exception(exception_id):
+
+    user_id = g.user["id"]
+
+    deleted = delete_availability_exception(
+        exception_id,
+        user_id=user_id
+    )
+
+    if deleted == 0:
+        return jsonify({
+            "error": "Availability exception not found."
+        }), 404
+
+    return jsonify({
+        "message": "Availability exception deleted successfully!"
     }), 200

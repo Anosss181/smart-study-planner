@@ -32,6 +32,75 @@
     <p id="result" class="mt-3"></p>
 
 </div>
+<div class="availability-panel mt-4">
+
+    <h3>Availability Exceptions</h3>
+
+    <p>
+        Add a date-specific exception to your weekly availability.
+    </p>
+
+    <form id="exceptionForm">
+
+        <input type="hidden"
+               name="csrf_token"
+               value="{{ session.csrf_token }}">
+
+        <div class="mb-3">
+            <label for="exceptionDate">Date</label>
+            <input type="date"
+                   id="exceptionDate"
+                   name="exception_date"
+                   required>
+        </div>
+
+        <div class="mb-3">
+            <label for="exceptionType">Exception Type</label>
+
+            <select id="exceptionType"
+                    name="exception_type"
+                    required>
+                <option value="unavailable">
+                    Unavailable
+                </option>
+
+                <option value="override">
+                    Override weekly hours
+                </option>
+            </select>
+        </div>
+
+        <div id="exceptionTimes" style="display: none;">
+
+            <div class="mb-3">
+                <label for="exceptionStart">Start Time</label>
+                <input type="time"
+                       id="exceptionStart"
+                       name="start_time">
+            </div>
+
+            <div class="mb-3">
+                <label for="exceptionEnd">End Time</label>
+                <input type="time"
+                       id="exceptionEnd"
+                       name="end_time">
+            </div>
+
+        </div>
+
+        <button type="submit" class="btn btn-primary">
+            Add Exception
+        </button>
+
+    </form>
+
+    <p id="exceptionResult" class="mt-3"></p>
+
+    <h4 class="mt-4">Saved Exceptions</h4>
+
+    <div id="exceptionsList"></div>
+
+</div>
 
 <script>
 const weekDays = [
@@ -41,6 +110,27 @@ const weekDays = [
 
 // Load previously saved availability
 const savedAvailability = {{ weekly_availability | tojson }};
+const exceptionType = document.getElementById("exceptionType");
+const exceptionTimes = document.getElementById("exceptionTimes");
+const exceptionStart = document.getElementById("exceptionStart");
+const exceptionEnd = document.getElementById("exceptionEnd");
+
+function toggleExceptionTimes() {
+    const isOverride = exceptionType.value === "override";
+
+    exceptionTimes.style.display = isOverride ? "block" : "none";
+
+    exceptionStart.required = isOverride;
+    exceptionEnd.required = isOverride;
+
+    if (!isOverride) {
+        exceptionStart.value = "";
+        exceptionEnd.value = "";
+    }
+}
+
+exceptionType.addEventListener("change", toggleExceptionTimes);
+toggleExceptionTimes();
 
 const daysContainer = document.getElementById("days");
 
@@ -198,6 +288,193 @@ document.getElementById("availabilityForm")
     }
 
 });
+
+// Load saved availability exceptions
+const savedExceptions = {{ availability_exceptions | tojson }};
+
+const exceptionsList = document.getElementById("exceptionsList");
+
+
+function renderExceptions() {
+
+    exceptionsList.innerHTML = "";
+
+    if (savedExceptions.length === 0) {
+        exceptionsList.textContent = "No exceptions added yet.";
+        return;
+    }
+
+    savedExceptions.forEach(exception => {
+
+        const item = document.createElement("div");
+        item.className = "availability-day mb-2";
+
+        const details = document.createElement("span");
+
+        if (exception.exception_type === "unavailable") {
+            details.textContent =
+                `${exception.exception_date} — Unavailable`;
+        } else {
+            details.textContent =
+                `${exception.exception_date} — Override: ${exception.start_time} to ${exception.end_time}`;
+        }
+
+        const editButton = document.createElement("button");
+        editButton.type = "button";
+        editButton.textContent = "Edit";
+        editButton.className = "btn btn-sm btn-warning ms-2";
+
+        editButton.addEventListener("click", async () => {
+
+            const type = prompt(
+                "Enter exception type: unavailable or override",
+                exception.exception_type
+            );
+
+            if (!type) return;
+
+            const normalizedType = type.trim().toLowerCase();
+
+            if (!["unavailable", "override"].includes(normalizedType)) {
+                alert("Invalid exception type.");
+                return;
+            }
+
+            let start = "";
+            let end = "";
+
+            if (normalizedType === "override") {
+                start = prompt("Enter start time (HH:MM):", exception.start_time || "");
+                if (start === null) return;
+
+                end = prompt("Enter end time (HH:MM):", exception.end_time || "");
+                if (end === null) return;
+            }
+
+            const formData = new FormData();
+            formData.append("csrf_token", document.querySelector(
+                '#exceptionForm input[name="csrf_token"]'
+            ).value);
+            formData.append("exception_type", normalizedType);
+            formData.append("start_time", start);
+            formData.append("end_time", end);
+
+            try {
+                const response = await fetch(
+                    `/availability-exceptions/${exception.id}/update`,
+                    {
+                        method: "POST",
+                        body: formData
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    alert(data.error || "Error updating exception.");
+                    return;
+                }
+
+                window.location.reload();
+
+            } catch (error) {
+                alert("Could not connect to the server.");
+            }
+        });
+
+        const deleteButton = document.createElement("button");
+        deleteButton.type = "button";
+        deleteButton.textContent = "Delete";
+        deleteButton.className = "btn btn-sm btn-danger ms-2";
+
+        deleteButton.addEventListener("click", async () => {
+
+            if (!confirm("Are you sure you want to delete this exception?")) {
+                return;
+            }
+
+            const formData = new FormData();
+            formData.append("csrf_token", document.querySelector(
+                '#exceptionForm input[name="csrf_token"]'
+            ).value);
+
+            try {
+                const response = await fetch(
+                    `/availability-exceptions/${exception.id}/delete`,
+                    {
+                        method: "POST",
+                        body: formData
+                    }
+                );
+
+                const data = await response.json();
+
+                if (!response.ok) {
+                    alert(data.error || "Error deleting exception.");
+                    return;
+                }
+
+                window.location.reload();
+
+            } catch (error) {
+                alert("Could not connect to the server.");
+            }
+        });
+
+        item.appendChild(details);
+        item.appendChild(editButton);
+        item.appendChild(deleteButton);
+
+        exceptionsList.appendChild(item);
+    });
+}
+
+renderExceptions();
+
+
+// Submit availability exception
+document.getElementById("exceptionForm")
+.addEventListener("submit", async function(event) {
+
+    event.preventDefault();
+
+    const formData = new FormData(this);
+    const result = document.getElementById("exceptionResult");
+
+    try {
+
+        const response = await fetch(
+            "{{ url_for('study_data.create_availability_exception') }}",
+            {
+                method: "POST",
+                body: formData
+            }
+        );
+
+        const data = await response.json();
+
+        if (response.ok) {
+
+            result.textContent = data.message || "Exception saved successfully.";
+            result.className = "mt-3 text-success";
+
+            window.location.reload();
+
+        } else {
+
+            result.textContent = data.error || "Error saving exception.";
+            result.className = "mt-3 text-danger";
+        }
+
+    } catch (error) {
+
+        result.textContent = "Could not connect to the server.";
+        result.className = "mt-3 text-danger";
+    }
+
+});
+
+
 </script>
 
 {% endblock %}

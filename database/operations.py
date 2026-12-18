@@ -658,6 +658,83 @@ def get_weekly_availability(*, user_id):
     )
 
 
+def add_availability_exception(
+    exception_date,
+    exception_type,
+    start_time=None,
+    end_time=None,
+    *,
+    user_id
+):
+    validate_user_id(user_id)
+
+    return execute_write(
+        """INSERT INTO availability_exceptions
+           (
+               user_id,
+               exception_date,
+               exception_type,
+               start_time,
+               end_time
+           )
+           VALUES (?, ?, ?, ?, ?)""",
+        (
+            user_id,
+            exception_date,
+            exception_type,
+            start_time,
+            end_time
+        )
+    )
+
+
+def get_availability_exceptions(*, user_id):
+    validate_user_id(user_id)
+
+    return execute_read(
+        """SELECT * FROM availability_exceptions
+           WHERE user_id = ?
+           ORDER BY exception_date""",
+        (user_id,)
+    )
+
+
+def update_availability_exception(
+    exception_id,
+    exception_type,
+    start_time=None,
+    end_time=None,
+    *,
+    user_id
+):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """UPDATE availability_exceptions
+           SET exception_type = ?,
+               start_time = ?,
+               end_time = ?
+           WHERE id = ? AND user_id = ?""",
+        (
+            exception_type,
+            start_time,
+            end_time,
+            exception_id,
+            user_id
+        )
+    )
+
+
+def delete_availability_exception(exception_id, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """DELETE FROM availability_exceptions
+           WHERE id = ? AND user_id = ?""",
+        (exception_id, user_id)
+    )
+
+
 # =========================
 # Study Session Management
 # =========================

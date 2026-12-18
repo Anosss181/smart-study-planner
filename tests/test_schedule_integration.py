@@ -10,7 +10,9 @@ from database.operations import (
     add_availability,
     add_study_session,
     get_study_sessions,
-    complete_study_session
+    complete_study_session,
+    add_availability_exception,
+    replace_weekly_availability,
 )
 
 
@@ -565,3 +567,131 @@ def test_rescheduling_preserves_completed_sessions(
     ]
 
     assert len(session_times) == len(set(session_times))
+
+
+def test_unavailable_exception_blocks_all_availability(client, user_id):
+
+    subject_id = add_subject(
+        "Software Engineering",
+        "CSCI313",
+        user_id=user_id
+    )
+
+    add_lecture(
+        subject_id,
+        "Python Lecture",
+        60,
+        user_id=user_id
+    )
+
+    today = date.today()
+    study_date = today + timedelta(days=1)
+    exam_date = today + timedelta(days=3)
+
+    add_exam(
+        subject_id,
+        "Final Exam",
+        exam_date.isoformat(),
+        user_id=user_id
+    )
+
+    add_availability(
+        study_date.isoformat(),
+        "09:00",
+        "13:00",
+        user_id=user_id
+    )
+
+    replace_weekly_availability(
+        [{
+            "day": study_date.strftime("%A"),
+            "start_time": "09:00",
+            "end_time": "13:00"
+        }],
+        user_id=user_id
+    )
+
+    add_availability_exception(
+        study_date.isoformat(),
+        "unavailable",
+        user_id=user_id
+    )
+
+    response = client.post("/schedule")
+
+    assert response.status_code == 200
+
+    sessions = get_study_sessions(user_id=user_id)
+
+    assert all(
+        session["study_date"] != study_date.isoformat()
+        for session in sessions
+    )
+
+
+def test_override_exception_replaces_all_normal_availability(client, user_id):
+
+    subject_id = add_subject(
+        "Software Engineering",
+        "CSCI313",
+        user_id=user_id
+    )
+
+    add_lecture(
+        subject_id,
+        "Python Lecture",
+        60,
+        user_id=user_id
+    )
+
+    today = date.today()
+    study_date = today + timedelta(days=1)
+    exam_date = today + timedelta(days=3)
+
+    add_exam(
+        subject_id,
+        "Final Exam",
+        exam_date.isoformat(),
+        user_id=user_id
+    )
+
+    add_availability(
+        study_date.isoformat(),
+        "09:00",
+        "10:00",
+        user_id=user_id
+    )
+
+    replace_weekly_availability(
+        [{
+            "day": study_date.strftime("%A"),
+            "start_time": "09:00",
+            "end_time": "10:00"
+        }],
+        user_id=user_id
+    )
+
+    add_availability_exception(
+        study_date.isoformat(),
+        "override",
+        "13:00",
+        "14:00",
+        user_id=user_id
+    )
+
+    response = client.post("/schedule")
+
+    assert response.status_code == 200
+
+    sessions = get_study_sessions(user_id=user_id)
+
+    sessions_on_exception_date = [
+        session
+        for session in sessions
+        if session["study_date"] == study_date.isoformat()
+    ]
+
+    assert len(sessions_on_exception_date) == 1
+
+    assert sessions_on_exception_date[0]["start_time"] == "13:00"
+    assert sessions_on_exception_date[0]["end_time"] == "14:00"

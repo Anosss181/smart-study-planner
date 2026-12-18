@@ -174,7 +174,7 @@ class TestMigration(unittest.TestCase):
         with closing(db.get_connection()) as conn:
             expected_tables = (
                 set(db.LEGACY_TABLES)
-                | {"users", "user_preferences"}
+                | {"users", "user_preferences", "availability_exceptions"}
             )
 
             self.assertEqual(
@@ -183,7 +183,7 @@ class TestMigration(unittest.TestCase):
             )
 
             self.assertEqual(
-                db.get_schema_version(conn), 2
+                db.get_schema_version(conn), 3
             )
 
             db.verify_database(conn)
@@ -226,7 +226,7 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 2
+                db.get_schema_version(conn), 3
             )
 
             user = conn.execute("""
@@ -266,11 +266,11 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 2
+                db.get_schema_version(conn), 3
             )
 
             self.assertEqual(
-                len(db.get_tables(conn)), 8
+                len(db.get_tables(conn)), 9
             )
 
             for table in db.LEGACY_TABLES:
@@ -332,7 +332,7 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 2
+                db.get_schema_version(conn), 3
             )
 
             preferences = conn.execute("""
@@ -440,7 +440,7 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 2
+                db.get_schema_version(conn), 3
             )
 
             db.verify_database(conn)

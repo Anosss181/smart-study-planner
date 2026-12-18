@@ -1213,11 +1213,11 @@ class TestDatabase(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 2
+                db.get_schema_version(conn), 3
             )
 
             self.assertEqual(
-                len(db.get_tables(conn)), 8
+                len(db.get_tables(conn)), 9
             )
 
             self.assertEqual(

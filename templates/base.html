@@ -39,6 +39,8 @@
     <a href="/study-data">Lectures &amp; Exams</a>
     <a href="/availability">Availability</a>
     <a href="/schedule">Study Schedule</a>
+    <a href="{{ url_for('settings.user_settings') }}">Settings</a>
+
 
     {% if g.user %}
         <form method="POST" action="{{ url_for('auth.logout') }}" class="sidebar-logout">

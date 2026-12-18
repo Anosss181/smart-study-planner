@@ -158,7 +158,7 @@ class TestMigration(unittest.TestCase):
                 table: [
                     dict(row)
                     for row in conn.execute(
-                        f"SELECT * FROM {table} ORDER BY id"
+                        f"SELECT * FROM {table} ORDER BY rowid"
                     ).fetchall()
                 ]
                 for table in sorted(db.get_tables(conn))
@@ -172,7 +172,10 @@ class TestMigration(unittest.TestCase):
         db.init_db()
 
         with closing(db.get_connection()) as conn:
-            expected_tables = set(db.LEGACY_TABLES) | {"users"}
+            expected_tables = (
+                set(db.LEGACY_TABLES)
+                | {"users", "user_preferences"}
+            )
 
             self.assertEqual(
                 db.get_tables(conn),
@@ -180,7 +183,7 @@ class TestMigration(unittest.TestCase):
             )
 
             self.assertEqual(
-                db.get_schema_version(conn), 1
+                db.get_schema_version(conn), 2
             )
 
             db.verify_database(conn)
@@ -195,6 +198,63 @@ class TestMigration(unittest.TestCase):
 
         self.assertEqual(self.snapshot(), before)
 
+    def test_v1_to_v2_migration(self):
+        db.init_db()
+
+        with closing(db.get_connection()) as conn:
+            with conn:
+                conn.execute("""
+                    INSERT INTO users (
+                        username, email, password_hash
+                    )
+                    VALUES (?, ?, ?)
+                """, (
+                    self.owner["username"],
+                    self.owner["email"],
+                    self.owner["password_hash"]
+                ))
+
+                conn.execute(
+                    "DROP TABLE user_preferences"
+                )
+
+                conn.execute(
+                    "PRAGMA user_version = 1"
+                )
+
+        db.init_db()
+
+        with closing(db.get_connection()) as conn:
+            self.assertEqual(
+                db.get_schema_version(conn), 2
+            )
+
+            user = conn.execute("""
+                SELECT id, email
+                FROM users
+                WHERE email = ?
+            """, (self.owner["email"],)).fetchone()
+
+            self.assertIsNotNone(user)
+            self.assertEqual(
+                user["email"], self.owner["email"]
+            )
+
+            preferences = conn.execute("""
+                SELECT session_duration, break_duration
+                FROM user_preferences
+                WHERE user_id = ?
+            """, (user["id"],)).fetchone()
+
+            self.assertEqual(
+                preferences["session_duration"], 60
+            )
+            self.assertEqual(
+                preferences["break_duration"], 10
+            )
+
+            db.verify_database(conn)
+
     # =========================
     # Legacy Migration Tests
     # =========================
@@ -206,11 +266,11 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 1
+                db.get_schema_version(conn), 2
             )
 
             self.assertEqual(
-                len(db.get_tables(conn)), 7
+                len(db.get_tables(conn)), 8
             )
 
             for table in db.LEGACY_TABLES:
@@ -272,7 +332,21 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 1
+                db.get_schema_version(conn), 2
+            )
+
+            preferences = conn.execute("""
+                SELECT session_duration, break_duration
+                FROM user_preferences
+                WHERE user_id = ?
+            """, (owner_id,)).fetchone()
+
+            self.assertEqual(
+                preferences["session_duration"], 60
+            )
+
+            self.assertEqual(
+                preferences["break_duration"], 10
             )
 
             db.verify_database(conn)
@@ -366,7 +440,7 @@ class TestMigration(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 1
+                db.get_schema_version(conn), 2
             )
 
             db.verify_database(conn)

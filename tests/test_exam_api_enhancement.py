@@ -1,8 +1,9 @@
 from pathlib import Path
 
 import pytest
-
 from flask import Flask, g, render_template
+
+from routes.settings import settings_bp
 
 import database.db as db
 
@@ -82,7 +83,7 @@ def exam_api(tmp_path, monkeypatch):
 
     app.register_blueprint(exams_bp)
     app.register_blueprint(auth_bp)
-
+    app.register_blueprint(settings_bp)
     client = app.test_client()
 
     with client.session_transaction() as stored:

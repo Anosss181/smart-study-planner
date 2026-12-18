@@ -1,12 +1,25 @@
 
+import os
 import sqlite3
 from pathlib import Path
 
+import psycopg
+from psycopg.rows import dict_row
 
-DB_PATH = Path(__file__).resolve().parent / "study_planner.db"
+
+DB_PATH = Path(
+    os.environ.get(
+        "DB_PATH",
+        Path(__file__).resolve().parent / "study_planner.db"
+    )
+)
+
 SCHEMA_PATH = Path(__file__).resolve().parent / "schema.sql"
+POSTGRES_SCHEMA_PATH = (
+    Path(__file__).resolve().parent / "schema_postgresql.sql"
+)
 
-SCHEMA_VERSION = 1
+SCHEMA_VERSION = 2
 
 LEGACY_TABLES = (
     "subjects",
@@ -18,7 +31,52 @@ LEGACY_TABLES = (
 )
 
 
+class PostgresConnection:
+    def __init__(self, connection):
+        self.connection = connection
+
+    @property
+    def is_postgres(self):
+        return True
+
+    def execute(self, query, params=()):
+        query = query.replace("?", "%s")
+        return self.connection.execute(query, params)
+
+    def executemany(self, query, params):
+        query = query.replace("?", "%s")
+        return self.connection.executemany(query, params)
+
+    def commit(self):
+        self.connection.commit()
+
+    def rollback(self):
+        self.connection.rollback()
+
+    def close(self):
+        self.connection.close()
+
+    def __enter__(self):
+        self.connection.__enter__()
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        return self.connection.__exit__(
+            exc_type, exc_value, traceback
+        )
+
+
 def get_connection():
+    database_url = os.environ.get("DATABASE_URL")
+
+    if database_url:
+        return PostgresConnection(
+            psycopg.connect(
+                database_url,
+                row_factory=dict_row
+            )
+        )
+
     conn = sqlite3.connect(DB_PATH)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON")
@@ -100,17 +158,16 @@ def migrate_database(conn, legacy_owner=None):
             "Legacy data requires an explicitly assigned owner."
         )
 
-    # Rename existing tables before creating the new schema.
     for table in LEGACY_TABLES:
         conn.execute(
             f"ALTER TABLE {table} RENAME TO legacy_{table}"
         )
 
+    # Create the new schema objects.
     apply_schema(conn)
 
     owner_id = None
 
-    # Create an explicitly assigned owner for legacy data.
     if has_legacy_data:
         cursor = conn.execute("""
             INSERT INTO users (
@@ -127,7 +184,6 @@ def migrate_database(conn, legacy_owner=None):
 
         owner_id = cursor.lastrowid
 
-    # Migrate subjects.
     conn.execute("""
         INSERT INTO subjects (
             id, user_id, name, code
@@ -136,7 +192,6 @@ def migrate_database(conn, legacy_owner=None):
         FROM legacy_subjects
     """, (owner_id,))
 
-    # Migrate lectures.
     conn.execute("""
         INSERT INTO lectures (
             id, subject_id, title, duration, is_completed
@@ -146,7 +201,6 @@ def migrate_database(conn, legacy_owner=None):
         FROM legacy_lectures
     """)
 
-    # Migrate exams.
     conn.execute("""
         INSERT INTO exams (
             id, subject_id, title, exam_date
@@ -156,7 +210,6 @@ def migrate_database(conn, legacy_owner=None):
         FROM legacy_exams
     """)
 
-    # Migrate date-specific availability.
     conn.execute("""
         INSERT INTO availability (
             id, user_id, study_date, start_time, end_time
@@ -166,7 +219,6 @@ def migrate_database(conn, legacy_owner=None):
         FROM legacy_availability
     """, (owner_id,))
 
-    # Migrate study sessions.
     conn.execute("""
         INSERT INTO study_sessions (
             id,
@@ -186,7 +238,6 @@ def migrate_database(conn, legacy_owner=None):
         FROM legacy_study_sessions
     """)
 
-    # Migrate weekly availability.
     conn.execute("""
         INSERT INTO weekly_availability (
             id, user_id, day, start_time, end_time
@@ -195,6 +246,17 @@ def migrate_database(conn, legacy_owner=None):
             id, ?, day, start_time, end_time
         FROM legacy_weekly_availability
     """, (owner_id,))
+
+    # Create default preferences for migrated users.
+    conn.execute("""
+        INSERT OR IGNORE INTO user_preferences (
+            user_id,
+            session_duration,
+            break_duration
+        )
+        SELECT id, 60, 10
+        FROM users
+    """)
 
     # Verify that all original records were preserved.
     for table in LEGACY_TABLES:
@@ -207,7 +269,6 @@ def migrate_database(conn, legacy_owner=None):
                 f"Migration record count mismatch: {table}"
             )
 
-    # Drop legacy tables in dependency order.
     drop_order = (
         "study_sessions",
         "lectures",
@@ -220,7 +281,6 @@ def migrate_database(conn, legacy_owner=None):
     for table in drop_order:
         conn.execute(f"DROP TABLE legacy_{table}")
 
-    # Preserve existing AUTOINCREMENT sequence values.
     for table in LEGACY_TABLES:
         if table not in original_sequences:
             continue
@@ -244,13 +304,32 @@ def migrate_database(conn, legacy_owner=None):
                 (previous_seq, table)
             )
 
-    # Recreate indexes after removing legacy tables.
     apply_schema(conn)
+    verify_database(conn)
+
+
+def migrate_v1_to_v2(conn):
+    # Create new schema objects.
+    apply_schema(conn)
+
+    # Give every existing user default preferences.
+    conn.execute("""
+        INSERT OR IGNORE INTO user_preferences (
+            user_id,
+            session_duration,
+            break_duration
+        )
+        SELECT id, 60, 10
+        FROM users
+    """)
 
     verify_database(conn)
 
 
 def init_db(legacy_owner=None):
+    if os.environ.get("DATABASE_URL"):
+        return init_postgres_db()
+
     conn = get_connection()
 
     try:
@@ -282,8 +361,25 @@ def init_db(legacy_owner=None):
                 f"PRAGMA user_version = {SCHEMA_VERSION}"
             )
 
-        elif version == SCHEMA_VERSION:
+        elif version == 1:
             expected_tables = set(LEGACY_TABLES) | {"users"}
+
+            if not expected_tables.issubset(tables):
+                raise RuntimeError(
+                    "Required database tables are missing."
+                )
+
+            migrate_v1_to_v2(conn)
+
+            conn.execute(
+                f"PRAGMA user_version = {SCHEMA_VERSION}"
+            )
+
+        elif version == SCHEMA_VERSION:
+            expected_tables = (
+                set(LEGACY_TABLES)
+                | {"users", "user_preferences"}
+            )
 
             if not expected_tables.issubset(tables):
                 raise RuntimeError(
@@ -302,6 +398,60 @@ def init_db(legacy_owner=None):
         conn.close()
 
 
+def init_postgres_db():
+    conn = get_connection()
+
+    try:
+        schema = POSTGRES_SCHEMA_PATH.read_text(
+            encoding="utf-8"
+        )
+
+        with conn:
+            # Execute the complete PostgreSQL schema.
+            conn.connection.execute(
+                schema,
+                prepare=False
+            )
+
+            # Verify that all required tables exist.
+            rows = conn.execute("""
+                SELECT table_name
+                FROM information_schema.tables
+                WHERE table_schema = current_schema()
+                    AND table_type = 'BASE TABLE'
+            """).fetchall()
+
+            existing_tables = {
+                row["table_name"] for row in rows
+            }
+
+            expected_tables = {
+                "users",
+                "user_preferences",
+                "subjects",
+                "lectures",
+                "exams",
+                "availability",
+                "study_sessions",
+                "weekly_availability"
+            }
+
+            missing_tables = expected_tables - existing_tables
+
+            if missing_tables:
+                raise RuntimeError(
+                    "PostgreSQL tables are missing: "
+                    + ", ".join(sorted(missing_tables))
+                )
+
+    finally:
+        conn.close()
+
+
 if __name__ == "__main__":
-    init_db()
+    if os.environ.get("DATABASE_URL"):
+        init_postgres_db()
+    else:
+        init_db()
+
     print("Database initialized successfully!")

@@ -33,10 +33,8 @@ def generate_schedule(
         raise ValueError(
             "Session duration must be between 15 and 180."
         )
-
     if type(break_minutes) is not int or not 0 <= break_minutes <= 60:
         raise ValueError("Break duration must be between 0 and 60.")
-
     # Find the nearest valid exam date for each subject
     exam_dates = {}
 
@@ -201,6 +199,7 @@ def generate_schedule(
     generated = []
     unscheduled = []
     last_session_end_by_date = {}
+
     # Allocate available time to lectures
     for lecture in pending:
         lecture_id = lecture["id"]
@@ -259,14 +258,14 @@ def generate_schedule(
                 })
 
                 remaining -= duration
+                slot["start"] = session_end
 
-                last_session_end_by_date[slot["date"]] = (
-                    session_end + timedelta(minutes=break_minutes)
-                )
-
-                slot["start"] = session_end + timedelta(
+                next_allowed_start = session_end + timedelta(
                     minutes=break_minutes
                 )
+
+                last_session_end_by_date[slot["date"]] = next_allowed_start
+                slot["start"] = next_allowed_start
 
         if remaining > 0:
             unscheduled.append({

@@ -3,6 +3,7 @@ import pytest
 from datetime import date, timedelta
 
 from database.operations import (
+    update_user_preferences,
     add_subject,
     add_lecture,
     add_exam,
@@ -359,3 +360,208 @@ def test_calendar_displays_session_date_and_time(client, user_id):
     assert b"09:00" in response.data
     assert b"10:00" in response.data
     assert b"Incomplete" in response.data
+
+
+def test_schedule_uses_saved_user_preferences(client, user_id):
+    subject_id = add_subject(
+        "Software Engineering",
+        "CSCI313",
+        user_id=user_id
+    )
+
+    lecture_id = add_lecture(
+        subject_id,
+        "Python Lecture",
+        90,
+        user_id=user_id
+    )
+
+    exam_date = date.today() + timedelta(days=5)
+    study_date = date.today() + timedelta(days=1)
+
+    add_exam(
+        subject_id,
+        "Final Exam",
+        exam_date.isoformat(),
+        user_id=user_id
+    )
+
+    add_availability(
+        study_date.isoformat(),
+        "09:00",
+        "12:00",
+        user_id=user_id
+    )
+
+    update_user_preferences(
+        session_duration=45,
+        break_duration=10,
+        user_id=user_id
+    )
+
+    response = client.post("/schedule")
+
+    assert response.status_code == 200
+
+    sessions = get_study_sessions(user_id=user_id)
+
+    sessions = sorted(
+        [
+            session for session in sessions
+            if session["lecture_id"] == lecture_id
+        ],
+        key=lambda session: session["start_time"]
+    )
+
+    assert len(sessions) == 2
+
+    assert sessions[0]["start_time"] == "09:00"
+    assert sessions[0]["end_time"] == "09:45"
+
+    assert sessions[1]["start_time"] == "09:55"
+    assert sessions[1]["end_time"] == "10:40"
+
+
+def test_repeated_rescheduling_does_not_create_duplicates(
+    client, user_id
+):
+    subject_id = add_subject(
+        "Software Engineering",
+        "CSCI313",
+        user_id=user_id
+    )
+
+    lecture_id = add_lecture(
+        subject_id,
+        "Python Lecture",
+        120,
+        user_id=user_id
+    )
+
+    today = date.today()
+    exam_date = today + timedelta(days=5)
+    study_date = today + timedelta(days=1)
+
+    add_exam(
+        subject_id,
+        "Final Exam",
+        exam_date.isoformat(),
+        user_id=user_id
+    )
+
+    add_availability(
+        study_date.isoformat(),
+        "09:00",
+        "12:00",
+        user_id=user_id
+    )
+
+    first_response = client.post("/schedule")
+    assert first_response.status_code == 200
+
+    first_sessions = get_study_sessions(user_id=user_id)
+
+    assert len(first_sessions) > 0
+
+    second_response = client.post("/schedule")
+    assert second_response.status_code == 200
+
+    second_sessions = get_study_sessions(user_id=user_id)
+
+    assert len(second_sessions) == len(first_sessions)
+
+    session_times = [
+        (
+            session["lecture_id"],
+            session["study_date"],
+            session["start_time"],
+            session["end_time"]
+        )
+        for session in second_sessions
+    ]
+
+    assert len(session_times) == len(set(session_times))
+
+    assert all(
+        session["lecture_id"] == lecture_id
+        for session in second_sessions
+    )
+
+
+def test_rescheduling_preserves_completed_sessions(
+    client, user_id
+):
+    subject_id = add_subject(
+        "Software Engineering",
+        "CSCI313",
+        user_id=user_id
+    )
+
+    lecture_id = add_lecture(
+        subject_id,
+        "Python Lecture",
+        120,
+        user_id=user_id
+    )
+
+    today = date.today()
+    exam_date = today + timedelta(days=5)
+    study_date = today + timedelta(days=1)
+
+    add_exam(
+        subject_id,
+        "Final Exam",
+        exam_date.isoformat(),
+        user_id=user_id
+    )
+
+    add_availability(
+        study_date.isoformat(),
+        "09:00",
+        "12:00",
+        user_id=user_id
+    )
+
+    first_response = client.post("/schedule")
+    assert first_response.status_code == 200
+
+    first_sessions = get_study_sessions(user_id=user_id)
+
+    assert len(first_sessions) > 0
+
+    completed_id = first_sessions[0]["id"]
+
+    complete_study_session(
+        completed_id,
+        user_id=user_id
+    )
+
+    second_response = client.post("/schedule")
+    assert second_response.status_code == 200
+
+    final_sessions = get_study_sessions(user_id=user_id)
+
+    completed_session = next(
+        (
+            session for session in final_sessions
+            if session["id"] == completed_id
+        ),
+        None
+    )
+
+    assert completed_session is not None
+    assert completed_session["is_completed"] == 1
+
+    assert len(final_sessions) == len(first_sessions)
+
+    session_times = [
+        (
+            session["lecture_id"],
+            session["study_date"],
+            session["start_time"],
+            session["end_time"]
+        )
+        for session in final_sessions
+    ]
+
+    assert len(session_times) == len(set(session_times))

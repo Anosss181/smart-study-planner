@@ -1,6 +1,8 @@
 from pathlib import Path
 
 import pytest
+
+from routes.settings import settings_bp
 from flask import Flask, g
 
 import database.db as db
@@ -33,6 +35,7 @@ def client(tmp_path, monkeypatch):
 
     app.register_blueprint(lectures_bp)
     app.register_blueprint(auth_bp)
+    app.register_blueprint(settings_bp)
 
     with app.test_client() as client:
         with client.session_transaction() as session:

@@ -660,6 +660,275 @@ class TestScheduler(unittest.TestCase):
                     )
 
 
+    def test_break_duration_between_sessions(self):
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            self.availability,
+            [],
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(len(result["sessions"]), 2)
+
+        self.assertEqual(
+            result["sessions"][0]["start_time"], "09:00"
+        )
+        self.assertEqual(
+            result["sessions"][0]["end_time"], "10:00"
+        )
+
+        self.assertEqual(
+            result["sessions"][1]["start_time"], "10:10"
+        )
+        self.assertEqual(
+            result["sessions"][1]["end_time"], "10:40"
+        )
+
+    def test_break_respected_across_availability_slots(self):
+        availability = [
+            {
+                "study_date": "2026-12-01",
+                "start_time": "09:00",
+                "end_time": "10:00"
+            },
+            {
+                "study_date": "2026-12-01",
+                "start_time": "10:05",
+                "end_time": "12:00"
+            }
+        ]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            [],
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(len(result["sessions"]), 2)
+
+        self.assertEqual(
+            result["sessions"][0]["end_time"], "10:00"
+        )
+        self.assertEqual(
+            result["sessions"][1]["start_time"], "10:10"
+        )
+
+    def test_does_not_add_extra_break_after_long_availability_gap(self):
+        availability = [
+            {
+                "study_date": "2026-12-01",
+                "start_time": "09:00",
+                "end_time": "10:00"
+            },
+            {
+                "study_date": "2026-12-01",
+                "start_time": "11:00",
+                "end_time": "12:00"
+            }
+        ]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            [],
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(len(result["sessions"]), 2)
+
+        self.assertEqual(
+            result["sessions"][0]["start_time"], "09:00"
+        )
+        self.assertEqual(
+            result["sessions"][1]["start_time"], "11:00"
+        )
+
+    def test_break_does_not_exceed_availability(self):
+        availability = [
+            {
+                "study_date": "2026-12-01",
+                "start_time": "09:00",
+                "end_time": "10:05"
+            }
+        ]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            [],
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(len(result["sessions"]), 1)
+        self.assertEqual(
+            result["sessions"][0]["end_time"], "10:00"
+        )
+        self.assertEqual(
+            result["unscheduled"][0]["remaining_minutes"], 30
+        )
+
+
+    def test_break_respected_after_existing_session(self):
+        existing = [{
+            "lecture_id": 99,
+            "study_date": "2026-12-01",
+            "start_time": "09:00",
+            "end_time": "10:00"
+        }]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            self.availability,
+            existing,
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertTrue(result["sessions"])
+        self.assertEqual(
+            result["sessions"][0]["start_time"], "10:10"
+        )
+
+    def test_break_respected_when_availability_starts_during_break(self):
+        existing = [{
+            "lecture_id": 99,
+            "study_date": "2026-12-01",
+            "start_time": "09:00",
+            "end_time": "10:00"
+        }]
+
+        availability = [{
+            "study_date": "2026-12-01",
+            "start_time": "10:05",
+            "end_time": "12:00"
+        }]
+
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            availability,
+            existing,
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(
+            result["sessions"][0]["start_time"], "10:10"
+        )
+
+    def test_custom_session_duration(self):
+        result = generate_schedule(
+            self.lectures,
+            self.exams,
+            self.availability,
+            [],
+            session_minutes=45,
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        self.assertEqual(len(result["sessions"]), 2)
+
+        self.assertEqual(
+            result["sessions"][0]["start_time"], "09:00"
+        )
+        self.assertEqual(
+            result["sessions"][0]["end_time"], "09:45"
+        )
+
+        self.assertEqual(
+            result["sessions"][1]["start_time"], "09:55"
+        )
+        self.assertEqual(
+            result["sessions"][1]["end_time"], "10:40"
+        )
+
+    def test_break_between_different_lectures(self):
+        lectures = [
+            {
+                "id": 1,
+                "subject_id": 1,
+                "duration": 45,
+                "is_completed": False
+            },
+            {
+                "id": 2,
+                "subject_id": 1,
+                "duration": 45,
+                "is_completed": False
+            },
+            {
+                "id": 3,
+                "subject_id": 1,
+                "duration": 45,
+                "is_completed": False
+            }
+        ]
+
+        result = generate_schedule(
+            lectures,
+            self.exams,
+            self.availability,
+            [],
+            session_minutes=45,
+            break_minutes=10,
+            current_datetime=self.current_datetime
+        )
+
+        sessions = result["sessions"]
+
+        self.assertEqual(len(sessions), 3)
+
+        expected_times = [
+            ("09:00", "09:45"),
+            ("09:55", "10:40"),
+            ("10:50", "11:35")
+        ]
+
+        actual_times = [
+            (session["start_time"], session["end_time"])
+            for session in sessions
+        ]
+
+        self.assertEqual(actual_times, expected_times)
+
+    def test_invalid_session_duration(self):
+        for duration in [0, -10, 14, 181, 60.5, True, "60", None]:
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValueError):
+                    generate_schedule(
+                        self.lectures,
+                        self.exams,
+                        self.availability,
+                        [],
+                        session_minutes=duration,
+                        current_datetime=self.current_datetime
+                    )
+
+    def test_invalid_break_duration(self):
+        for duration in [-1, 61, 10.5, True, "10", None]:
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValueError):
+                    generate_schedule(
+                        self.lectures,
+                        self.exams,
+                        self.availability,
+                        [],
+                        break_minutes=duration,
+                        current_datetime=self.current_datetime
+                    )
+
+
 
 if __name__ == "__main__":
     unittest.main()

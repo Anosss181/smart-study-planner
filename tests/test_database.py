@@ -41,7 +41,10 @@ from database.operations import (
     add_study_session,
     get_study_sessions,
     complete_study_session,
-    delete_study_session
+    delete_study_session,
+    replace_incomplete_study_sessions,
+    get_user_preferences,
+    update_user_preferences,
 )
 
 
@@ -207,6 +210,77 @@ class TestDatabase(unittest.TestCase):
     # =========================
     # User Management Tests
     # =========================
+
+    def test_user_preferences_defaults(self):
+        preferences = get_user_preferences(
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            preferences["session_duration"], 60
+        )
+        self.assertEqual(
+            preferences["break_duration"], 10
+        )
+
+    def test_update_user_preferences(self):
+        preferences = update_user_preferences(
+            session_duration=90,
+            break_duration=15,
+            user_id=self.user_id
+        )
+
+        self.assertEqual(
+            preferences["session_duration"], 90
+        )
+        self.assertEqual(
+            preferences["break_duration"], 15
+        )
+
+    def test_invalid_session_duration(self):
+        invalid_durations = [14, 181, True, 60.5, "60", None]
+
+        for duration in invalid_durations:
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValueError):
+                    update_user_preferences(
+                        session_duration=duration,
+                        break_duration=10,
+                        user_id=self.user_id
+                    )
+
+    def test_invalid_break_duration(self):
+        invalid_durations = [-1, 61, True, 10.5, "10", None]
+
+        for duration in invalid_durations:
+            with self.subTest(duration=duration):
+                with self.assertRaises(ValueError):
+                    update_user_preferences(
+                        session_duration=60,
+                        break_duration=duration,
+                        user_id=self.user_id
+                    )
+
+    def test_user_preferences_are_independent(self):
+        update_user_preferences(
+            session_duration=90,
+            break_duration=15,
+            user_id=self.user_id
+        )
+
+        first_user = get_user_preferences(
+            user_id=self.user_id
+        )
+
+        second_user = get_user_preferences(
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(first_user["session_duration"], 90)
+        self.assertEqual(first_user["break_duration"], 15)
+
+        self.assertEqual(second_user["session_duration"], 60)
+        self.assertEqual(second_user["break_duration"], 10)
 
     def test_create_user(self):
         user_id = add_user(
@@ -874,6 +948,262 @@ class TestDatabase(unittest.TestCase):
             []
         )
 
+    def test_replace_incomplete_sessions_preserves_completed(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "Rescheduling Lecture",
+            120,
+            user_id=self.user_id
+        )
+
+        completed_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "09:00",
+            "10:00",
+            user_id=self.user_id
+        )
+
+        incomplete_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "10:00",
+            "11:00",
+            user_id=self.user_id
+        )
+
+        complete_study_session(
+            completed_id,
+            user_id=self.user_id
+        )
+
+        new_sessions = [
+            {
+                "lecture_id": lecture_id,
+                "study_date": "2099-01-11",
+                "start_time": "09:00",
+                "end_time": "10:00"
+            }
+        ]
+
+        inserted_count = replace_incomplete_study_sessions(
+            new_sessions,
+            user_id=self.user_id
+        )
+
+        sessions = get_study_sessions(user_id=self.user_id)
+
+        self.assertEqual(inserted_count, 1)
+        self.assertEqual(len(sessions), 2)
+
+        completed_session = next(
+            session for session in sessions
+            if session["id"] == completed_id
+        )
+
+        self.assertEqual(completed_session["is_completed"], 1)
+        self.assertEqual(
+            completed_session["study_date"],
+            "2099-01-10"
+        )
+
+        self.assertNotIn(
+            incomplete_id,
+            [session["id"] for session in sessions]
+        )
+
+        new_session = next(
+            session for session in sessions
+            if session["id"] != completed_id
+        )
+
+        self.assertEqual(new_session["study_date"], "2099-01-11")
+        self.assertEqual(new_session["is_completed"], 0)
+
+    def test_replace_incomplete_sessions_rolls_back_on_invalid_lecture(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "Original Lecture",
+            120,
+            user_id=self.user_id
+        )
+
+        completed_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "09:00",
+            "10:00",
+            user_id=self.user_id
+        )
+
+        incomplete_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "10:00",
+            "11:00",
+            user_id=self.user_id
+        )
+
+        complete_study_session(
+            completed_id,
+            user_id=self.user_id
+        )
+
+        invalid_sessions = [
+            {
+                "lecture_id": lecture_id,
+                "study_date": "2099-01-11",
+                "start_time": "09:00",
+                "end_time": "10:00"
+            },
+            {
+                "lecture_id": 99999,
+                "study_date": "2099-01-11",
+                "start_time": "10:00",
+                "end_time": "11:00"
+            }
+        ]
+
+        with self.assertRaises(ValueError):
+            replace_incomplete_study_sessions(
+                invalid_sessions,
+                user_id=self.user_id
+            )
+
+        sessions = get_study_sessions(user_id=self.user_id)
+
+        self.assertEqual(len(sessions), 2)
+
+        session_ids = [session["id"] for session in sessions]
+
+        self.assertIn(completed_id, session_ids)
+        self.assertIn(incomplete_id, session_ids)
+
+        completed_session = next(
+            session for session in sessions
+            if session["id"] == completed_id
+        )
+
+        self.assertEqual(completed_session["is_completed"], 1)
+
+
+    def test_replace_incomplete_sessions_does_not_affect_other_users(self):
+        my_lecture_id = add_lecture(
+            self.subject_id,
+            "My Lecture",
+            120,
+            user_id=self.user_id
+        )
+
+        other_lecture_id = add_lecture(
+            self.other_subject_id,
+            "Other Lecture",
+            120,
+            user_id=self.other_user_id
+        )
+
+        my_old_session_id = add_study_session(
+            my_lecture_id,
+            "2099-01-10",
+            "09:00",
+            "10:00",
+            user_id=self.user_id
+        )
+
+        other_session_id = add_study_session(
+            other_lecture_id,
+            "2099-01-10",
+            "11:00",
+            "12:00",
+            user_id=self.other_user_id
+        )
+
+        new_sessions = [
+            {
+                "lecture_id": my_lecture_id,
+                "study_date": "2099-01-11",
+                "start_time": "09:00",
+                "end_time": "10:00"
+            }
+        ]
+
+        inserted_count = replace_incomplete_study_sessions(
+            new_sessions,
+            user_id=self.user_id
+        )
+
+        my_sessions = get_study_sessions(user_id=self.user_id)
+        other_sessions = get_study_sessions(
+            user_id=self.other_user_id
+        )
+
+        self.assertEqual(inserted_count, 1)
+
+        self.assertNotIn(
+            my_old_session_id,
+            [session["id"] for session in my_sessions]
+        )
+
+        self.assertEqual(len(my_sessions), 1)
+        self.assertEqual(len(other_sessions), 1)
+
+        self.assertEqual(
+            other_sessions[0]["id"],
+            other_session_id
+        )
+
+        self.assertEqual(
+            other_sessions[0]["lecture_id"],
+            other_lecture_id
+        )
+
+
+    def test_replace_incomplete_sessions_with_empty_list(self):
+        lecture_id = add_lecture(
+            self.subject_id,
+            "Empty Schedule Lecture",
+            120,
+            user_id=self.user_id
+        )
+
+        completed_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "09:00",
+            "10:00",
+            user_id=self.user_id
+        )
+
+        incomplete_id = add_study_session(
+            lecture_id,
+            "2099-01-10",
+            "10:00",
+            "11:00",
+            user_id=self.user_id
+        )
+
+        complete_study_session(
+            completed_id,
+            user_id=self.user_id
+        )
+
+        inserted_count = replace_incomplete_study_sessions(
+            [],
+            user_id=self.user_id
+        )
+
+        sessions = get_study_sessions(user_id=self.user_id)
+
+        self.assertEqual(inserted_count, 0)
+        self.assertEqual(len(sessions), 1)
+        self.assertEqual(sessions[0]["id"], completed_id)
+        self.assertEqual(sessions[0]["is_completed"], 1)
+
+        self.assertNotIn(
+            incomplete_id,
+            [session["id"] for session in sessions]
+        )
+
     # =========================
     # Database Integrity Tests
     # =========================
@@ -883,11 +1213,11 @@ class TestDatabase(unittest.TestCase):
 
         with closing(db.get_connection()) as conn:
             self.assertEqual(
-                db.get_schema_version(conn), 1
+                db.get_schema_version(conn), 2
             )
 
             self.assertEqual(
-                len(db.get_tables(conn)), 7
+                len(db.get_tables(conn)), 8
             )
 
             self.assertEqual(

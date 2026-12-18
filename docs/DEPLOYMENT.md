@@ -1,41 +1,40 @@
 # Production Deployment Guide
 
-## 1. Deployment Status
+## 1. Deployment Overview
 
-The Smart Study Planner application is currently designed for local development and testing.
+The Smart Study Planner application is deployed on **PythonAnywhere**.
 
-A production hosting provider has not yet been selected, and the application has not been deployed to a public production environment.
+- **Live URL:** https://smartstudyplanner.pythonanywhere.com/
+- **Hosting Provider:** PythonAnywhere
+- **Application Framework:** Flask
+- **Production Database:** SQLite
+- **Application Server:** PythonAnywhere WSGI
+- **Deployment Method:** GitHub Actions with the PythonAnywhere API
+- **Continuous Integration:** GitHub Actions
 
-The following production configurations are still pending:
+The application supports user registration, authentication, user-specific data, course and lecture management, exam tracking, study availability, schedule generation, and study session tracking.
 
-- Hosting provider and production server.
-- Production application server.
-- Environment variables and secret management.
-- Persistent database storage.
-- HTTPS configuration.
-- Automated production deployment.
-- Backup and recovery procedures.
-
-## 2. Current Technology Stack
+## 2. Technology Stack
 
 | Component | Technology |
 |---|---|
 | Programming Language | Python 3.13 |
-| Web Framework | Flask |
+| Web Framework | Flask 3.1.3 |
 | Database | SQLite |
-| Application Entry Point | `app.py` |
-| Database Initialization | `database/db.py` |
-| Dependencies | `requirements.txt` |
-| Automated Testing | Pytest |
-| Continuous Integration | GitHub Actions |
+| Database Support | SQLite and PostgreSQL |
+| Production Hosting | PythonAnywhere |
+| Application Server | PythonAnywhere WSGI |
+| Testing | Pytest |
+| CI/CD | GitHub Actions |
+| Deployment API | PythonAnywhere API |
 
 ## 3. Local Environment Setup
 
 ### Prerequisites
 
-- Python 3.13 recommended.
-- Git.
-- VS Code recommended.
+- Python 3.13
+- Git
+- VS Code (recommended)
 
 ### Clone the Repository
 
@@ -82,149 +81,212 @@ python -m database.db
 python app.py
 ```
 
-Open the application in your browser:
+Open:
 
 `http://127.0.0.1:5000/`
 
-## 4. Production Configuration
+## 4. Production Hosting and Configuration
 
-Production configuration has not yet been implemented.
+### Hosting Provider
 
-Before deployment, the team must:
+The application is hosted on PythonAnywhere using the following configuration:
 
-- Select a hosting provider.
-- Configure a production WSGI application server.
-- Disable Flask debug mode.
-- Configure required environment variables.
-- Store sensitive credentials securely using the hosting provider's environment settings or GitHub Secrets where appropriate.
-- Configure persistent storage for the SQLite database.
+- Website: `smartstudyplanner.pythonanywhere.com`
+- Project directory: `/home/smartstudyplanner/smart-study-planner`
+- Virtual environment: `/home/smartstudyplanner/.virtualenvs/smartstudyplanner-venv`
 
-No production secrets or credentials should be committed to the repository.
+### WSGI Configuration
 
-## 5. Database Setup and Storage
+PythonAnywhere uses its WSGI configuration to load the Flask application.
 
-The application currently uses SQLite.
+The production configuration:
 
-The database initialization script is:
+- Loads the application's secret key from a separate file.
+- Sets `APP_ENV=production`.
+- Creates the Flask application using `create_app()`.
+- Runs the application with Flask debug mode disabled.
 
-`database/db.py`
+### Environment Variables and Secrets
 
-The database schema is defined in:
+The application requires the following environment configuration:
 
-`database/schema.sql`
+| Variable | Purpose |
+|---|---|
+| `SECRET_KEY` | Protects Flask sessions |
+| `APP_ENV` | Identifies the production environment |
+| `DATABASE_URL` | Optional database connection configuration |
 
-The current database file is stored at:
+The production secret key is stored outside the repository at:
 
-`database/study_planner.db`
+`/home/smartstudyplanner/.smartstudyplanner_secret`
 
-The application initializes the database using `init_db()`.
+Sensitive credentials must never be committed to GitHub.
 
-The current implementation uses `CREATE TABLE IF NOT EXISTS` statements. A separate database migration framework has not been configured.
+GitHub Actions uses repository secrets for deployment credentials:
 
-For production deployment, persistent storage must be configured to prevent database loss when the hosting environment restarts or redeploys.
+- `PA_USERNAME`
+- `PA_API_TOKEN`
 
-A database migration strategy should also be established before introducing production schema changes.
+These secrets are configured through the repository's GitHub Actions secrets settings.
+
+## 5. Database Setup and Persistent Storage
+
+The application supports SQLite and PostgreSQL.
+
+The current production deployment uses SQLite.
+
+The database is stored on the PythonAnywhere filesystem, separately from the deployment process. The deployment script excludes local database files, preventing application uploads from overwriting production database data.
+
+Database initialization and schema management are handled by the application's database module.
+
+The project also includes PostgreSQL support for environments configured with `DATABASE_URL`.
+
+For production maintenance:
+
+- Keep the database file in persistent storage.
+- Do not include production database files in Git commits.
+- Back up the database before making significant changes.
+- Verify database persistence after deployments and application reloads.
 
 ## 6. HTTPS and Security
 
-HTTPS has not yet been configured because the application does not currently have a production hosting environment.
+The production website is accessible over HTTPS.
 
-Before public deployment:
+The application uses production security settings, including:
 
-- Enable HTTPS using the hosting provider's supported configuration.
-- Disable Flask debug mode.
-- Protect sensitive configuration values.
-- Restrict access to production infrastructure.
-- Review database access and backup permissions.
+- Flask debug mode disabled.
+- Secure session cookies in production.
+- HTTP-only session cookies.
+- `SameSite=Lax` cookie configuration.
+- Session lifetime limited to eight hours.
+- Required secret key configuration.
+- User-specific data access and ownership validation.
+
+Production secrets are stored separately from the source code.
 
 ## 7. Continuous Integration and Deployment
 
-The project currently uses GitHub Actions for Continuous Integration.
+The project uses GitHub Actions to automate testing and deployment.
 
 Workflow file:
 
 `.github/workflows/python-tests.yml`
 
-The workflow runs on pushes and pull requests.
+The workflow contains two jobs.
+
+### Continuous Integration (Test Job)
+
+The test job runs on pushes and pull requests.
 
 It performs:
 
 1. Repository checkout.
-2. Python environment setup.
+2. Python 3.13 setup.
 3. Dependency installation.
-4. Python syntax validation.
-5. Automated test execution using Pytest.
+4. Python syntax validation using `compileall`.
+5. Automated testing using Pytest.
 
-The current workflow does not perform production deployment.
+### Continuous Deployment (Deploy Job)
 
-Automated deployment must be configured after selecting a hosting provider and completing the live deployment setup.
+The deployment job runs only when code is pushed to the `main` branch and the test job succeeds.
+
+The deployment process:
+
+1. Checks out the repository.
+2. Sets up Python.
+3. Installs the deployment dependency.
+4. Executes `.github/scripts/deploy.py`.
+5. Uploads tracked application files to PythonAnywhere.
+6. Excludes local databases, environment files, virtual environments, and GitHub workflow files.
+7. Reloads the PythonAnywhere website.
+
+The deployment script uses GitHub Actions secrets to authenticate with the PythonAnywhere API.
+
+Deployment is therefore automated after successful tests and a push to `main`.
 
 For more information, see [CI/CD Workflow Documentation](ci-cd-workflow.md).
 
 ## 8. Deployment Verification
 
-Production deployment verification is pending until a hosting provider is selected and the application is deployed.
+The production deployment was verified by accessing:
 
-After deployment, verification should include:
+https://smartstudyplanner.pythonanywhere.com/
 
-- Confirming that the application URL is accessible.
-- Checking that the dashboard loads correctly.
-- Testing course, lecture, and exam management.
-- Testing study availability and schedule generation.
-- Verifying database persistence after an application restart.
-- Running the automated test suite.
-- Checking application logs for errors.
+The following functionality was checked:
+
+- Website accessibility.
+- User registration and login.
+- Subject and course management.
+- Lecture and exam management.
+- Study availability.
+- Schedule generation.
+- Study session creation and completion.
+- Dashboard functionality.
+- Data persistence after logout and login.
+- User data isolation between accounts.
+
+GitHub Actions also provides automated test results before deployment.
 
 ## 9. Backup and Recovery
 
-Production backup and recovery procedures have not yet been configured.
+The production database uses SQLite and is stored on PythonAnywhere.
 
-Before production use, the team should:
+Regular database backups are recommended to protect user data.
 
-- Schedule regular backups of the SQLite database.
-- Store backups separately from the application instance.
-- Restrict access to backup files.
-- Test database restoration periodically.
-- Document the recovery procedure.
+Recommended backup procedure:
 
-For the current local setup, the database file is:
+1. Access the PythonAnywhere Bash console.
+2. Create a backup of the production SQLite database.
+3. Store the backup separately from the application directory.
+4. Restrict access to backup files.
+5. Verify that backups can be restored.
 
-`database/study_planner.db`
+Before restoring a backup, stop or avoid concurrent application writes to the database.
+
+A backup should be restored only after verifying the correct database file and preserving a copy of the current database.
 
 ## 10. Troubleshooting
 
 | Problem | Possible Solution |
 |---|---|
-| Application does not start | Verify Python installation and installed dependencies. |
-| Missing Python packages | Run `python -m pip install -r requirements.txt`. |
-| Database tables are missing | Run `python -m database.db`. |
-| Database changes are not saved | Check database file location and file permissions. |
-| Tests fail | Run `python -m pytest -v` and review the error output. |
-| Application is unavailable | Verify that the Flask application is running. |
+| Application does not start | Check PythonAnywhere error logs and WSGI configuration. |
+| Missing Python packages | Install dependencies in the configured virtual environment. |
+| Database tables are missing | Check database initialization and application logs. |
+| Login or session problems | Verify the production secret key and cookie settings. |
+| Deployment fails | Review the GitHub Actions deployment job logs. |
+| HTTP 429 during deployment | Check API rate limits and retry messages. |
+| Website is unavailable | Check the PythonAnywhere Web tab and reload the application. |
+| Changes are not visible | Confirm that deployment completed successfully and reload the website if needed. |
 
 ## 11. Maintenance
 
 Recommended maintenance activities include:
 
-- Keep Python dependencies updated.
+- Keep dependencies updated.
 - Run automated tests before merging changes.
-- Review GitHub Actions results.
-- Back up production data regularly after deployment.
-- Monitor application logs.
-- Review security configuration before each production release.
+- Review GitHub Actions workflow results.
+- Monitor PythonAnywhere application and error logs.
+- Back up production database data regularly.
+- Review security settings before production releases.
+- Check PythonAnywhere account hosting limits and website renewal requirements.
 
-## 12. Pending Production Requirements
+For PythonAnywhere free accounts, the website must be manually extended according to the provider's renewal requirements.
 
-The following tasks must be completed before this guide can describe a fully operational production environment:
+## 12. Production Deployment Status
 
-- [ ] Select a hosting provider.
-- [ ] Deploy the application to a production environment.
-- [ ] Configure a production WSGI server.
-- [ ] Configure environment variables and secrets.
-- [ ] Set up persistent database storage.
-- [ ] Configure HTTPS.
-- [ ] Implement automated deployment.
-- [ ] Verify production functionality.
-- [ ] Establish backup and recovery procedures.
+The production deployment is operational.
 
-**Current status:** Production deployment is pending. The application currently supports local execution, and GitHub Actions provides automated testing through Continuous Integration.
+| Requirement | Status |
+|---|---|
+| Hosting provider selected | Completed |
+| Public application deployment | Completed |
+| Production WSGI configuration | Completed |
+| Environment secrets configured | Completed |
+| Persistent database storage | Configured |
+| HTTPS | Enabled |
+| Automated testing | Implemented |
+| Automated deployment | Implemented |
+| Production functionality verification | Completed |
+| Backup and recovery | Manual backup procedure recommended |
+
+**Current status:** The Smart Study Planner application is deployed and accessible online. GitHub Actions automates testing and deployment to PythonAnywhere.

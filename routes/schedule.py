@@ -2,13 +2,14 @@
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request, g
+
 from database.operations import (
     get_lectures,
     get_upcoming_exams,
     get_availability,
     get_weekly_availability,
     get_study_sessions,
-    add_study_session,
+    replace_incomplete_study_sessions,
     get_user_preferences
 )
 
@@ -128,43 +129,45 @@ def show_schedule():
 
     user_id = g.user["id"]
     preferences = get_user_preferences(user_id=user_id)
+
     unscheduled = []
     generated_count = 0
 
     if request.method == "POST":
 
-        exams = get_upcoming_exams(
-            user_id=user_id
-        )
+        exams = get_upcoming_exams(user_id=user_id)
 
         prepared_availability = prepare_availability(
             exams,
             user_id=user_id
         )
 
+        all_existing_sessions = get_study_sessions(
+            user_id=user_id
+        )
+
+        completed_sessions = [
+            session
+            for session in all_existing_sessions
+            if session["is_completed"]
+        ]
+
         result = generate_schedule(
             lectures=get_lectures(user_id=user_id),
             exams=exams,
             availability=prepared_availability,
-            existing_sessions=get_study_sessions(
-                user_id=user_id
-            ),
+            existing_sessions=completed_sessions,
             session_minutes=preferences["session_duration"],
             break_minutes=preferences["break_duration"]
         )
 
-        for session in result["sessions"]:
-            add_study_session(
-                session["lecture_id"],
-                session["study_date"],
-                session["start_time"],
-                session["end_time"],
-                user_id=user_id
-            )
+        generated_count = replace_incomplete_study_sessions(
+            result["sessions"],
+            user_id=user_id
+        )
 
-        generated_count = len(result["sessions"])
         unscheduled = result["unscheduled"]
-   
+
     # Get the selected week
     selected_week = request.args.get("week_start")
 

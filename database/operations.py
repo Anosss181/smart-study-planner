@@ -744,6 +744,111 @@ def delete_study_session(session_id, *, user_id):
     )
 
 
+def replace_incomplete_study_sessions(sessions, *, user_id):
+    validate_user_id(user_id)
+
+    if not isinstance(sessions, list):
+        raise ValueError("Sessions must be provided as a list.")
+
+    with closing(get_connection()) as conn:
+        if getattr(conn, "is_postgres", False):
+            with conn:
+                conn.execute(
+                    """DELETE FROM study_sessions
+                       WHERE is_completed = 0
+                         AND lecture_id IN (
+                             SELECT lectures.id
+                             FROM lectures
+                             JOIN subjects
+                                 ON lectures.subject_id = subjects.id
+                             WHERE subjects.user_id = ?
+                         )""",
+                    (user_id,)
+                )
+
+                inserted_count = 0
+
+                for session in sessions:
+                    cursor = conn.execute(
+                        """INSERT INTO study_sessions
+                            (lecture_id, study_date, start_time, end_time)
+                           SELECT lectures.id, ?, ?, ?
+                           FROM lectures
+                           JOIN subjects
+                               ON lectures.subject_id = subjects.id
+                           WHERE lectures.id = ?
+                             AND subjects.user_id = ?
+                           RETURNING id""",
+                        (
+                            session["study_date"],
+                            session["start_time"],
+                            session["end_time"],
+                            session["lecture_id"],
+                            user_id
+                        )
+                    )
+
+                    if cursor.fetchone() is None:
+                        raise ValueError(
+                            "Lecture not found or access denied."
+                        )
+
+                    inserted_count += 1
+
+                return inserted_count
+
+        conn.execute("BEGIN IMMEDIATE")
+
+        try:
+            conn.execute(
+                """DELETE FROM study_sessions
+                   WHERE is_completed = 0
+                     AND lecture_id IN (
+                         SELECT lectures.id
+                         FROM lectures
+                         JOIN subjects
+                             ON lectures.subject_id = subjects.id
+                         WHERE subjects.user_id = ?
+                     )""",
+                (user_id,)
+            )
+
+            inserted_count = 0
+
+            for session in sessions:
+                cursor = conn.execute(
+                    """INSERT INTO study_sessions
+                        (lecture_id, study_date, start_time, end_time)
+                       SELECT lectures.id, ?, ?, ?
+                       FROM lectures
+                       JOIN subjects
+                           ON lectures.subject_id = subjects.id
+                       WHERE lectures.id = ?
+                         AND subjects.user_id = ?""",
+                    (
+                        session["study_date"],
+                        session["start_time"],
+                        session["end_time"],
+                        session["lecture_id"],
+                        user_id
+                    )
+                )
+
+                if cursor.rowcount != 1:
+                    raise ValueError(
+                        "Lecture not found or access denied."
+                    )
+
+                inserted_count += 1
+
+            conn.commit()
+            return inserted_count
+
+        except Exception:
+            conn.rollback()
+            raise
+
+
 # =========================
 # User-scoped Progress Analytics
 # =========================

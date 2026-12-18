@@ -1,7 +1,7 @@
 # System Integration Test Results
 
-**Issue:** #72 – System Integration Testing  
-**Test date:** 2026-12-18  
+**Issue:** #72 – System Integration Testing
+**Test date:** 2026-12-18
 **Branch:** `test/system-integration`
 
 ## 1. Objective

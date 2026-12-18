@@ -1,4 +1,3 @@
-
 import pytest
 
 from database.operations import (
@@ -149,3 +148,21 @@ def test_nonexistent_exam_subject_not_saved(
     assert response.status_code == 400
     assert b"Subject not found." in response.data
     assert get_exams(user_id=user_id) == []
+
+
+def test_invalid_weekly_availability_day_not_saved(
+    client, user_id
+):
+    from database.operations import get_weekly_availability
+
+    response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": ["Funday"],
+            "start_time": ["09:00"],
+            "end_time": ["12:00"]
+        }
+    )
+
+    assert response.status_code == 400
+    assert get_weekly_availability(user_id=user_id) == []

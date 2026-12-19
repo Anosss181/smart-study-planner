@@ -182,3 +182,76 @@ flowchart TD
     ExamInputError --> End
     NotFound --> End
 ```
+
+## 3. Availability Management
+
+This activity diagram describes how an authenticated student manages direct-date availability, recurring weekly availability, and date-specific exceptions.
+
+```mermaid
+flowchart TD
+    Start((Start)) --> View[Open availability management]
+    View --> Choice{Choose availability operation}
+
+    Choice -->|Direct-date availability| DirectForm[Submit date, start time and end time]
+    DirectForm --> ValidateDirect{Valid ISO date and HH:MM times?}
+    ValidateDirect -->|No| DirectError[Return HTTP 400]
+    ValidateDirect -->|Yes| DirectRange{End time after start time?}
+    DirectRange -->|No| DirectError
+    DirectRange -->|Yes| SaveDirect[Save direct-date availability]
+    SaveDirect --> DirectSuccess[Return success and refresh availability]
+
+    Choice -->|Weekly availability| WeeklyForm[Submit weekly days and time slots]
+    WeeklyForm --> WeeklyFields{Days provided and list lengths match?}
+    WeeklyFields -->|No| WeeklyError[Return HTTP 400]
+    WeeklyFields -->|Yes| ValidateDays{Valid unique days from Sunday to Saturday?}
+    ValidateDays -->|No| WeeklyError
+    ValidateDays -->|Yes| ValidateWeeklyTimes{Valid HH:MM times and end after start?}
+    ValidateWeeklyTimes -->|No| WeeklyError
+    ValidateWeeklyTimes -->|Yes| ReplaceWeekly[Replace user's existing weekly availability]
+    ReplaceWeekly --> WeeklySuccess[Return success and refresh availability]
+
+    Choice -->|Date-specific exception| ExceptionAction{Choose exception action}
+    ExceptionAction -->|Add| AddException[Submit exception date and type]
+    ExceptionAction -->|Update| UpdateException[Select existing exception and submit changes]
+    ExceptionAction -->|Delete| DeleteException[Select existing exception]
+
+    AddException --> ValidateExceptionDate{Valid ISO date?}
+    ValidateExceptionDate -->|No| ExceptionError[Return HTTP 400]
+    ValidateExceptionDate -->|Yes| ExceptionType{Exception type?}
+
+    ExceptionType -->|Unavailable| ClearTimes[Set start and end times to null]
+    ExceptionType -->|Override| ValidateOverride[Validate start and end times]
+    ValidateOverride --> OverrideValid{Valid times and end after start?}
+    OverrideValid -->|No| ExceptionError
+    OverrideValid -->|Yes| CheckDuplicate[Check for existing exception on date]
+    ClearTimes --> CheckDuplicate
+    CheckDuplicate --> Duplicate{Exception already exists for date?}
+    Duplicate -->|Yes| DuplicateError[Return HTTP 409]
+    Duplicate -->|No| SaveException[Create date-specific exception]
+    SaveException --> ExceptionSuccess[Return success and refresh availability]
+
+    UpdateException --> ExistingException{Exception belongs to current user?}
+    ExistingException -->|No| NotFound[Return HTTP 404]
+    ExistingException -->|Yes| UpdateType{New exception type?}
+    UpdateType -->|Unavailable| UpdateClearTimes[Clear start and end times]
+    UpdateType -->|Override| UpdateValidateTimes[Validate override times]
+    UpdateValidateTimes --> UpdateTimesValid{Valid times and end after start?}
+    UpdateTimesValid -->|No| ExceptionError
+    UpdateTimesValid -->|Yes| SaveUpdatedException[Update exception]
+    UpdateClearTimes --> SaveUpdatedException
+    SaveUpdatedException --> ExceptionSuccess
+
+    DeleteException --> DeleteExisting{Exception belongs to current user?}
+    DeleteExisting -->|No| NotFound
+    DeleteExisting -->|Yes| RemoveException[Delete exception]
+    RemoveException --> ExceptionSuccess
+
+    DirectSuccess --> End((End))
+    WeeklySuccess --> End
+    ExceptionSuccess --> End
+    DirectError --> End
+    WeeklyError --> End
+    ExceptionError --> End
+    DuplicateError --> End
+    NotFound --> End
+```

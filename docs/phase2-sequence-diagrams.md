@@ -798,3 +798,131 @@ sequenceDiagram
         end
     end
 ```
+
+### 6.2 Weekly Availability
+
+This diagram illustrates viewing and replacing recurring weekly availability, including global authentication, CSRF protection, input validation, user ownership, and transactional database updates.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Guard as Global Authentication Guard
+    participant Route as Flask Study Data Route
+    participant Operations as Database Operations
+    database DB as Database
+
+    %% View weekly availability
+    User->>Browser: Open weekly availability page
+    Browser->>Guard: GET /availability
+    Guard->>Guard: Validate session user_id
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user or no result
+    Operations-->>Guard: Return user record
+
+    alt Session is invalid or user does not exist
+        Guard->>Guard: Clear session
+        Guard-->>Browser: Redirect to login
+    else User is authenticated
+        Guard->>Guard: Set g.user
+        Guard-->>Route: Continue request
+        Route->>Operations: get_weekly_availability(user_id)
+        Operations->>DB: SELECT weekly availability for user
+        DB-->>Operations: Return weekly availability
+        Operations-->>Route: Return weekly records
+
+        Route->>Operations: get_availability_exceptions(user_id)
+        Operations->>DB: SELECT availability exceptions for user
+        DB-->>Operations: Return exception records
+        Operations-->>Route: Return exceptions
+
+        Route-->>Browser: Render availability.html
+        Browser-->>User: Display weekly availability and exceptions
+    end
+
+    %% Replace weekly availability
+    User->>Browser: Submit selected days and time intervals
+    Browser->>Guard: POST /weekly-availability/add with form data and CSRF token
+    Guard->>Guard: Validate session and authenticated user
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record
+    Operations-->>Guard: Return user
+
+    alt User is not authenticated
+        Guard-->>Browser: Clear session and redirect to login
+    else User is authenticated
+        Guard->>Guard: Compare submitted and stored CSRF tokens
+
+        alt CSRF token is missing or invalid
+            Guard-->>Browser: Abort request with HTTP 400
+        else CSRF token is valid
+            Guard->>Guard: Set g.user
+            Guard-->>Route: Continue request
+
+            Route->>Route: Read day, start_time and end_time arrays
+
+            alt No days selected or array lengths do not match
+                Route-->>Browser: Return JSON HTTP 400 invalid days and times
+            else Arrays are present and aligned
+                Route->>Route: Check for duplicate days
+
+                alt A day is selected more than once
+                    Route-->>Browser: Return JSON HTTP 400 duplicate-day error
+                else All selected days are unique
+                    loop For each selected day and time interval
+                        Route->>Route: Validate weekday name
+
+                        alt Weekday is invalid
+                            Route-->>Browser: Return JSON HTTP 400 invalid-day error
+                        else Weekday is valid
+                            Route->>Route: Parse start and end times using HH:MM
+
+                            alt Time format is invalid
+                                Route-->>Browser: Return JSON HTTP 400 invalid-time error
+                            else Time format is valid
+                                Route->>Route: Check end time is after start time
+
+                                alt End time is not after start time
+                                    Route-->>Browser: Return JSON HTTP 400 invalid-interval error
+                                else Time interval is valid
+                                    Route->>Route: Append validated day and time interval
+                                end
+                            end
+                        end
+                    end
+
+                    opt All selected intervals pass validation
+                        Route->>Operations: replace_weekly_availability(availability_list, user_id)
+                        Operations->>Operations: Validate user_id
+                        Operations->>DB: Open database transaction
+                        Operations->>DB: SELECT user by ID
+
+                        alt User does not exist
+                            DB-->>Operations: Return no matching user
+                            Operations-->>Route: Raise ValueError
+                            Note over Operations,DB: Transaction is rolled back
+                        else User exists
+                            Operations->>DB: DELETE existing weekly availability for user
+                            Operations->>DB: INSERT all validated weekly availability records
+
+                            alt All insertions succeed
+                                DB-->>Operations: Commit transaction
+                                Operations-->>Route: Return successfully
+                                Route-->>Browser: Return JSON HTTP 200 success message
+                                Browser-->>User: Display availability saved confirmation
+                            else An insertion fails
+                                DB-->>Operations: Raise database error
+                                Operations->>DB: Roll back transaction
+                                Operations-->>Route: Propagate database error
+                                Note over Route,Browser: No route-specific database error response is defined here
+                            end
+                        end
+                    end
+                end
+            end
+        end
+    end
+```

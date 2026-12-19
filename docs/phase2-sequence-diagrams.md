@@ -162,3 +162,130 @@ sequenceDiagram
         end
     end
 ``
+
+## 3. Course Management
+
+This diagram illustrates viewing, creating, editing, and deleting courses, including input validation, user ownership checks, database constraints, and error handling.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Route as Flask Courses Route
+    participant Operations as Database Operations
+    database DB as Database
+
+    %% View courses
+    User->>Browser: Open courses page
+    Browser->>Route: GET /courses
+    Route->>Route: Read authenticated user_id from g.user
+    Route->>Operations: get_subjects(user_id)
+    Operations->>DB: SELECT subjects WHERE user_id = ?
+    DB-->>Operations: Return user's courses
+    Operations-->>Route: Return courses
+    Route-->>Browser: Render courses.html
+    Browser-->>User: Display course list
+
+    %% Add course
+    User->>Browser: Open add course page
+    Browser->>Route: GET /courses/add
+    Route-->>Browser: Render add_course.html
+
+    User->>Browser: Submit course name and code
+    Browser->>Route: POST /courses/add
+    Route->>Route: Read user_id from g.user
+    Route->>Route: Trim name and normalize code to uppercase
+
+    alt Name or code is missing
+        Route-->>Browser: Render form with HTTP 400 error
+    else Required fields are valid
+        Route->>Operations: add_subject(name, code, user_id)
+        Operations->>Operations: Validate user_id
+        Operations->>DB: INSERT subject within transaction
+
+        alt Insert succeeds
+            DB-->>Operations: Commit and return inserted ID
+            Operations-->>Route: Return course ID
+            Route-->>Browser: Redirect to /courses
+            Browser->>Route: GET /courses
+            Route-->>Browser: Display updated course list
+        else Integrity constraint error
+            DB-->>Operations: Raise integrity error and rollback
+            Operations-->>Route: Raise integrity error
+            Route-->>Browser: Render add form with HTTP 400 duplicate-code message
+        end
+    end
+
+    %% Edit course
+    User->>Browser: Select a course to edit
+    Browser->>Route: GET /courses/edit/{course_id}
+    Route->>Route: Read user_id from g.user
+    Route->>Operations: get_subjects(user_id)
+    Operations->>DB: SELECT courses owned by user
+    DB-->>Operations: Return user's courses
+    Operations-->>Route: Return courses
+
+    alt Course does not exist or is not owned by user
+        Route-->>Browser: Return HTTP 404 Course not found
+    else Course belongs to user
+        Route-->>Browser: Render edit_course.html with course data
+
+        User->>Browser: Submit updated name and code
+        Browser->>Route: POST /courses/edit/{course_id}
+        Route->>Route: Trim name and normalize code to uppercase
+
+        alt Name or code is missing
+            Route-->>Browser: Render edit form with HTTP 400 error
+        else Required fields are valid
+            Route->>Operations: update_subject(course_id, name, code, user_id)
+            Operations->>Operations: Validate user_id
+            Operations->>DB: UPDATE subject WHERE id = ? AND user_id = ? within transaction
+
+            alt Update succeeds
+                DB-->>Operations: Commit transaction
+                Operations-->>Route: Return affected row count
+                Route-->>Browser: Redirect to /courses
+                Browser->>Route: GET /courses
+                Route-->>Browser: Display updated course list
+            else Integrity constraint error
+                DB-->>Operations: Raise integrity error and rollback
+                Operations-->>Route: Raise integrity error
+                Route-->>Browser: Render edit form with HTTP 400 duplicate-code message
+            end
+        end
+    end
+
+    %% Delete course
+    User->>Browser: Select delete for a course
+    Browser->>Route: POST /courses/delete/{course_id}
+    Route->>Route: Read user_id from g.user
+    Route->>Operations: get_subjects(user_id)
+    Operations->>DB: SELECT courses owned by user
+    DB-->>Operations: Return user's courses
+    Operations-->>Route: Return courses
+
+    alt Course does not exist or is not owned by user
+        Route-->>Browser: Return HTTP 404 Course not found
+    else Course belongs to user
+        Route->>Operations: delete_subject(course_id, user_id)
+        Operations->>Operations: Validate user_id
+        Operations->>DB: DELETE subject WHERE id = ? AND user_id = ? within transaction
+
+        alt Delete succeeds
+            DB-->>Operations: Commit transaction
+            Operations-->>Route: Return affected row count
+            Route-->>Browser: Redirect to /courses
+            Browser->>Route: GET /courses
+            Route-->>Browser: Display updated course list
+        else Related lectures or exams prevent deletion
+            DB-->>Operations: Raise integrity error and rollback
+            Operations-->>Route: Raise integrity error
+            Route->>Operations: get_subjects(user_id)
+            Operations->>DB: SELECT user's courses
+            DB-->>Operations: Return current courses
+            Operations-->>Route: Return courses
+            Route-->>Browser: Render courses page with HTTP 400 dependency error
+        end
+    end
+``

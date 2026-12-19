@@ -255,3 +255,39 @@ flowchart TD
     DuplicateError --> End
     NotFound --> End
 ```
+
+## 4. Study Planning
+
+This activity diagram describes how a student prepares study planning preferences before generating a schedule. It covers reviewing academic data and configuring study session and break durations.
+
+```mermaid
+flowchart TD
+    Start((Start)) --> OpenPlanning[Open study planning]
+    OpenPlanning --> ReviewData[Review subjects, lectures and exams]
+
+    ReviewData --> DataReady{Required study data available?}
+    DataReady -->|No| AddData[Add or update academic data]
+    AddData --> ReviewData
+
+    DataReady -->|Yes| OpenSettings[Open study preferences]
+    OpenSettings --> LoadPreferences[Load saved session and break durations]
+    LoadPreferences --> EditPreferences{Change preferences?}
+
+    EditPreferences -->|No| Ready[Preferences ready]
+    EditPreferences -->|Yes| SubmitPreferences[Submit session and break durations]
+
+    SubmitPreferences --> ParseValues[Convert submitted values to integers]
+    ParseValues --> ValidValues{Values within allowed ranges?}
+
+    ValidValues -->|No| DisplayError[Display validation error and keep existing preferences]
+    DisplayError --> SubmitPreferences
+
+    ValidValues -->|Yes| SavePreferences[Save preferences for current user]
+    SavePreferences --> SaveSuccess{Save successful?}
+
+    SaveSuccess -->|No| DisplayError
+    SaveSuccess -->|Yes| Ready
+
+    Ready --> Continue[Continue to schedule generation]
+    Continue --> End((End))
+```

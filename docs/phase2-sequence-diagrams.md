@@ -701,3 +701,100 @@ sequenceDiagram
 
     Note over Route,Browser: Invalid or missing input and database constraint violations are handled with HTTP 400 responses; unauthenticated requests receive HTTP 401.
 ```
+
+## 6. Availability Management
+
+### 6.1 Direct-Date Availability
+
+This diagram illustrates viewing study data and adding availability for a specific calendar date, including global authentication, CSRF protection, date and time validation, and database persistence.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Guard as Global Authentication Guard
+    participant Route as Flask Study Data Route
+    participant Operations as Database Operations
+    database DB as Database
+
+    User->>Browser: Open study data page
+    Browser->>Guard: GET /study-data
+    Guard->>Guard: Read user_id from session
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user or no result
+    Operations-->>Guard: Return user record
+
+    alt Session is invalid or user does not exist
+        Guard->>Guard: Clear session
+        Guard-->>Browser: Redirect to login
+    else User is authenticated
+        Guard->>Guard: Set g.user
+        Guard-->>Route: Continue request
+        Route->>Operations: get_availability(user_id)
+        Operations->>DB: SELECT user's direct-date availability
+        DB-->>Operations: Return availability records
+        Operations-->>Route: Return availability
+        Route-->>Browser: Render study_data.html
+        Browser-->>User: Display study data and availability
+    end
+
+    User->>Browser: Submit date, start time and end time
+    Browser->>Guard: POST /availability/add with form data and CSRF token
+    Guard->>Guard: Validate session and user
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record
+    Operations-->>Guard: Return user
+
+    alt User is not authenticated
+        Guard-->>Browser: Redirect to login
+    else User is authenticated
+        Guard->>Guard: Compare submitted and stored CSRF tokens
+
+        alt CSRF token is invalid
+            Guard-->>Browser: Abort request with HTTP 400
+        else CSRF token is valid
+            Guard->>Guard: Set g.user
+            Guard-->>Route: Continue request
+            Route->>Route: Read study_date, start_time and end_time
+
+            alt One or more required fields are missing
+                Route->>Route: Reload study data with validation error
+                Route-->>Browser: Render study_data.html with HTTP 400
+            else Required fields are present
+                Route->>Route: Parse date using YYYY-MM-DD
+                Route->>Route: Parse times using HH:MM
+
+                alt Date or time format is invalid
+                    Route->>Route: Reload study data with validation error
+                    Route-->>Browser: Render study_data.html with HTTP 400
+                else Date and time formats are valid
+                    Route->>Route: Check end time is after start time
+
+                    alt End time is not after start time
+                        Route->>Route: Reload study data with validation error
+                        Route-->>Browser: Render study_data.html with HTTP 400
+                    else Time interval is valid
+                        Route->>Operations: add_availability(study_date, start_time, end_time, user_id)
+                        Operations->>Operations: Validate user_id
+                        Operations->>DB: INSERT availability with user_id
+                        DB-->>Operations: Commit transaction and return inserted ID
+                        Operations-->>Route: Return availability ID
+                        Route-->>Browser: Redirect to /study-data
+                        Browser->>Guard: GET /study-data
+                        Guard->>Guard: Validate authenticated session
+                        Guard-->>Route: Continue request
+                        Route->>Operations: get_availability(user_id)
+                        Operations->>DB: SELECT updated availability
+                        DB-->>Operations: Return updated records
+                        Operations-->>Route: Return availability
+                        Route-->>Browser: Render updated study data
+                        Browser-->>User: Display saved availability
+                    end
+                end
+            end
+        end
+    end
+```

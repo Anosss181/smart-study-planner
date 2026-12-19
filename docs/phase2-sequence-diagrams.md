@@ -289,3 +289,221 @@ sequenceDiagram
         end
     end
 ``
+
+## 4. Lecture Management
+
+This diagram illustrates lecture listing, creation, retrieval, editing, completion, and deletion through the JSON API and HTML forms, including authentication, CSRF protection, ownership checks, validation, and linked study session handling.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Route as Flask Lectures Blueprint
+    participant Operations as Database Operations
+    database DB as Database
+
+    Note over Route: Every request requires an authenticated user
+    Note over Route: POST, PUT, PATCH and DELETE also require a valid CSRF token
+
+    %% List lectures
+    User->>Browser: Open lectures
+    Browser->>Route: GET /api/lectures
+    Route->>Operations: get_lectures(user_id)
+    Operations->>DB: SELECT lectures owned by user
+    DB-->>Operations: Return lecture records
+    Operations-->>Route: Return lectures
+    Route-->>Browser: Return JSON lecture list
+    Browser-->>User: Display lectures
+
+    %% Create lecture
+    User->>Browser: Submit subject_id, title and duration
+    Browser->>Route: POST /api/lectures with JSON and CSRF token
+    Route->>Route: Validate authentication and CSRF token
+
+    alt Authentication or CSRF check fails
+        Route-->>Browser: Return HTTP 401 or HTTP 400
+    else Request identity checks pass
+        Route->>Route: Parse JSON and validate required fields
+        Note over Route: subject_id and duration must be positive integers; title must be non-empty
+
+        alt Request data is invalid
+            Route-->>Browser: Return HTTP 400 validation error
+        else Request data is valid
+            Route->>Operations: get_subjects(user_id)
+            Operations->>DB: SELECT subjects WHERE user_id = ?
+            DB-->>Operations: Return user's subjects
+            Operations-->>Route: Return subjects
+
+            alt Subject does not belong to user or does not exist
+                Route-->>Browser: Return HTTP 404 Subject not found
+            else Subject belongs to user
+                Route->>Operations: add_lecture(subject_id, title, duration, user_id)
+                Operations->>DB: INSERT lecture using owned subject SELECT
+
+                alt Lecture inserted successfully
+                    DB-->>Operations: Commit and return lecture ID
+                    Operations-->>Route: Return lecture ID
+                    Route-->>Browser: Return HTTP 201 and success message
+                    Browser-->>User: Display creation confirmation
+                else Database operation fails
+                    DB-->>Operations: Raise database or ownership error
+                    Operations-->>Route: Raise error
+                    Route-->>Browser: Return appropriate HTTP 400 error
+                end
+            end
+        end
+    end
+
+    %% Retrieve lecture details
+    User->>Browser: Open a lecture
+    Browser->>Route: GET /api/lectures/{lecture_id}
+    Route->>Operations: get_lecture_by_id(lecture_id, user_id)
+    Operations->>DB: SELECT lecture joined with owned subject
+    DB-->>Operations: Return lecture or no result
+    Operations-->>Route: Return query result
+
+    alt Lecture not found or not owned by user
+        Route-->>Browser: Return HTTP 404 Lecture not found
+    else Lecture belongs to user
+        Route-->>Browser: Return lecture details as JSON
+        Browser-->>User: Display lecture details
+    end
+
+    %% Update lecture through API
+    User->>Browser: Submit updated title and duration
+    Browser->>Route: PUT /api/lectures/{lecture_id} with JSON and CSRF token
+    Route->>Route: Validate identity, CSRF token and request data
+
+    alt Request data is invalid
+        Route-->>Browser: Return HTTP 400 validation error
+    else Request data is valid
+        Route->>Operations: update_lecture(lecture_id, title, duration, user_id)
+        Operations->>DB: UPDATE lecture WHERE id and owner match
+        DB-->>Operations: Return affected row count
+        Operations-->>Route: Return affected row count
+
+        alt No lecture was updated
+            Route-->>Browser: Return HTTP 404 Lecture not found
+        else Lecture updated
+            Route-->>Browser: Return success JSON response
+            Browser-->>User: Display update confirmation
+        end
+    end
+
+    %% Complete lecture
+    User->>Browser: Mark lecture as completed
+    Browser->>Route: PATCH /api/lectures/{lecture_id}/complete with CSRF token
+    Route->>Route: Validate authentication and CSRF token
+    Route->>Operations: complete_lecture(lecture_id, user_id)
+    Operations->>DB: UPDATE is_completed = 1 for owned lecture
+    DB-->>Operations: Return affected row count
+    Operations-->>Route: Return affected row count
+
+    alt Lecture not found or not owned by user
+        Route-->>Browser: Return HTTP 404 Lecture not found
+    else Lecture marked completed
+        Route-->>Browser: Return success JSON response
+        Browser-->>User: Display completion confirmation
+    end
+
+    %% Delete lecture through API
+    User->>Browser: Request lecture deletion
+    Browser->>Route: DELETE /api/lectures/{lecture_id} with CSRF token
+    Route->>Route: Validate authentication and CSRF token
+    Route->>Operations: delete_lecture(lecture_id, user_id)
+    Operations->>DB: Begin transaction and lock owned lecture
+    Note over DB: SQLite uses BEGIN IMMEDIATE; PostgreSQL locks the lecture row
+
+    alt Lecture does not exist or is not owned by user
+        DB-->>Operations: Return no matching lecture
+        Operations-->>Route: Return affected count 0
+        Route-->>Browser: Return HTTP 404 Lecture not found
+    else Lecture exists and belongs to user
+        Operations->>DB: Check for linked study sessions
+        DB-->>Operations: Return linked session or no result
+
+        alt Linked study sessions exist
+            Operations-->>Route: Raise LectureHasStudySessionsError
+            Route-->>Browser: Error handler returns HTTP 409 Conflict
+        else No linked study sessions
+            Operations->>DB: DELETE owned lecture
+            DB-->>Operations: Commit transaction and return affected count
+            Operations-->>Route: Return affected count
+
+            alt Lecture deleted
+                Route-->>Browser: Return success JSON response
+                Browser-->>User: Display deletion confirmation
+            else No lecture deleted
+                Route-->>Browser: Return HTTP 404 Lecture not found
+            end
+        end
+    end
+
+    %% HTML edit and delete forms
+    opt User uses HTML lecture edit form
+        User->>Browser: Open edit form
+        Browser->>Route: GET /lectures/{lecture_id}/edit
+        Route->>Operations: get_lecture_by_id(lecture_id, user_id)
+        Operations->>DB: SELECT owned lecture
+        DB-->>Operations: Return lecture or no result
+        Operations-->>Route: Return query result
+
+        alt Lecture not found
+            Route-->>Browser: Abort with HTTP 404
+        else Lecture exists
+            Route-->>Browser: Render lecture_form.html with CSRF token
+            User->>Browser: Submit updated title and duration
+            Browser->>Route: POST /lectures/{lecture_id}/edit with CSRF token
+            Route->>Route: Validate form fields
+
+            alt Invalid title or duration
+                Route-->>Browser: Re-render form with HTTP 400 error
+            else Valid form data
+                Route->>Operations: update_lecture(lecture_id, title, duration, user_id)
+                Operations->>DB: UPDATE owned lecture
+                DB-->>Operations: Return affected row count
+                Operations-->>Route: Return affected row count
+
+                alt No lecture updated
+                    Route-->>Browser: Abort with HTTP 404
+                else Lecture updated
+                    Route-->>Browser: Redirect to /study-data with HTTP 303
+                end
+            end
+        end
+    end
+
+    opt User uses HTML lecture deletion form
+        User->>Browser: Open delete confirmation
+        Browser->>Route: GET /lectures/{lecture_id}/delete
+        Route->>Operations: get_lecture_by_id(lecture_id, user_id)
+        Operations->>DB: SELECT owned lecture
+        DB-->>Operations: Return lecture or no result
+        Operations-->>Route: Return query result
+
+        alt Lecture not found
+            Route-->>Browser: Abort with HTTP 404
+        else Lecture exists
+            Route-->>Browser: Render deletion confirmation with CSRF token
+            User->>Browser: Confirm deletion
+            Browser->>Route: POST /lectures/{lecture_id}/delete
+            Route->>Operations: delete_lecture(lecture_id, user_id)
+
+            alt Linked study sessions prevent deletion
+                Operations-->>Route: Raise LectureHasStudySessionsError
+                Route-->>Browser: Re-render confirmation with HTTP 409 error
+            else Lecture can be deleted
+                Operations->>DB: Delete owned lecture within transaction
+                DB-->>Operations: Commit and return affected count
+                Operations-->>Route: Return affected count
+
+                alt No lecture deleted
+                    Route-->>Browser: Abort with HTTP 404
+                else Lecture deleted
+                    Route-->>Browser: Redirect to /study-data with HTTP 303
+                end
+            end
+        end
+    end
+```

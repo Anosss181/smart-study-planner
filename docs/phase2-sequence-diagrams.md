@@ -1116,3 +1116,168 @@ sequenceDiagram
         end
     end
 ```
+
+## 7. Study Schedule Generation
+
+This diagram illustrates generating a study schedule from lectures, upcoming exams, user availability, completed sessions, and saved study preferences.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Guard as Global Authentication Guard
+    participant Route as Flask Schedule Route
+    participant Operations as Database Operations
+    participant Scheduler as Scheduler Service
+    database DB as Database
+
+    User->>Browser: Request schedule generation
+    Browser->>Guard: POST /schedule with CSRF token
+
+    Guard->>Guard: Validate session user_id
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record or no result
+    Operations-->>Guard: Return user
+
+    alt User is not authenticated
+        Guard->>Guard: Clear session
+        Guard-->>Browser: Redirect to login
+    else User is authenticated
+        Guard->>Guard: Validate submitted CSRF token
+
+        alt CSRF token is invalid
+            Guard-->>Browser: Abort request with HTTP 400
+        else CSRF token is valid
+            Guard->>Guard: Set g.user
+            Guard-->>Route: Continue request
+
+            Route->>Operations: get_user_preferences(user_id)
+            Operations->>DB: SELECT session_duration and break_duration
+            DB-->>Operations: Return saved preferences
+            Operations-->>Route: Return preferences
+
+            Route->>Operations: get_upcoming_exams(user_id)
+            Operations->>DB: SELECT user's upcoming exams
+            DB-->>Operations: Return upcoming exams
+            Operations-->>Route: Return exams
+
+            Route->>Route: prepare_availability(exams, user_id)
+
+            Route->>Operations: get_weekly_availability(user_id)
+            Operations->>DB: SELECT weekly rules
+            DB-->>Operations: Return weekly rules
+            Operations-->>Route: Return weekly rules
+
+            Route->>Operations: get_availability_exceptions(user_id)
+            Operations->>DB: SELECT date-specific exceptions
+            DB-->>Operations: Return exceptions
+            Operations-->>Route: Return exceptions
+
+            Route->>Operations: get_availability(user_id)
+            Operations->>DB: SELECT direct-date availability
+            DB-->>Operations: Return direct-date slots
+            Operations-->>Route: Return direct-date slots
+
+            Route->>Route: Determine planning date range
+            Note over Route: Use the last valid upcoming exam date, or 30 days when no valid exam date exists.
+
+            loop For each date in the planning range
+                Route->>Route: Check for a date-specific exception
+
+                alt Exception type is unavailable
+                    Route->>Route: Exclude direct-date and weekly availability
+                else Exception type is override
+                    Route->>Route: Use only the exception time interval
+                else No exception exists
+                    Route->>Route: Use matching weekly rules and direct-date availability
+                end
+
+                Route->>Route: Exclude past dates and invalid intervals
+                opt Availability belongs to today
+                    Route->>Route: Clip elapsed time and discard expired slots
+                end
+            end
+
+            Route->>Route: Return prepared availability slots
+
+            Route->>Operations: get_study_sessions(user_id)
+            Operations->>DB: SELECT all user's study sessions
+            DB-->>Operations: Return existing sessions
+            Operations-->>Route: Return existing sessions
+
+            Route->>Route: Separate completed sessions
+            Note over Route: Only completed sessions are passed as existing sessions to the scheduler.
+
+            Route->>Operations: get_lectures(user_id)
+            Operations->>DB: SELECT user's lectures
+            DB-->>Operations: Return lectures
+            Operations-->>Route: Return lectures
+
+            Route->>Scheduler: generate_schedule(lectures, exams, availability, completed_sessions, preferences)
+
+            Scheduler->>Scheduler: Validate session and break duration
+            Note over Scheduler: Session duration: 15–180 minutes. Break duration: 0–60 minutes.
+
+            Scheduler->>Scheduler: Find nearest valid exam date per subject
+            Scheduler->>Scheduler: Calculate already scheduled minutes from completed sessions
+            Scheduler->>Scheduler: Remove past and invalid availability slots
+            Scheduler->>Scheduler: Merge overlapping availability slots
+            Scheduler->>Scheduler: Remove occupied periods and required breaks
+            Scheduler->>Scheduler: Sort incomplete lectures by exam deadline
+
+            loop For each incomplete lecture
+                Scheduler->>Scheduler: Calculate remaining study minutes
+
+                alt No remaining study time
+                    Scheduler->>Scheduler: Skip lecture
+                else Study time remains
+                    loop For each available free slot
+                        Scheduler->>Scheduler: Check exam deadline
+
+                        alt Slot is on or after exam deadline
+                            Scheduler->>Scheduler: Skip slot
+                        else Slot is before exam deadline
+                            Scheduler->>Scheduler: Allocate sessions within available time
+                            Scheduler->>Scheduler: Respect session duration and break interval
+                        end
+                    end
+
+                    opt Some lecture time remains unscheduled
+                        Scheduler->>Scheduler: Record lecture ID and remaining minutes
+                    end
+                end
+            end
+
+            Scheduler-->>Route: Return generated sessions and unscheduled time
+
+            Route->>Operations: replace_incomplete_study_sessions(sessions, user_id)
+            Operations->>DB: Begin transaction
+            Operations->>DB: Delete user's incomplete study sessions
+            Note over DB: Completed sessions are preserved.
+
+            loop For each generated session
+                Operations->>DB: Insert session only for a lecture owned by user
+                DB-->>Operations: Confirm insertion or report failure
+            end
+
+            alt All sessions inserted successfully
+                DB-->>Operations: Commit transaction
+                Operations-->>Route: Return inserted session count
+                Route->>Route: Store unscheduled results for display
+                Route->>Operations: get_study_sessions(user_id)
+                Operations->>DB: SELECT updated study sessions
+                DB-->>Operations: Return sessions
+                Operations-->>Route: Return updated sessions
+                Route->>Route: Filter sessions for selected week
+                Route-->>Browser: Render schedule.html
+                Browser-->>User: Display generated schedule and unscheduled time
+            else Database operation fails
+                Operations->>DB: Roll back transaction
+                Operations-->>Route: Propagate database error
+                Note over Route,DB: The previous incomplete sessions are restored and completed sessions remain unchanged.
+            end
+        end
+    end
+```

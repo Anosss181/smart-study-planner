@@ -291,3 +291,59 @@ flowchart TD
     Ready --> Continue[Continue to schedule generation]
     Continue --> End((End))
 ```
+
+## 5. Schedule Generation and Smart Rescheduling
+
+This activity diagram describes how the system generates or regenerates a student's study schedule. It includes availability preparation, exam deadlines, completed-session preservation, incomplete-session replacement, and unscheduled study time.
+
+```mermaid
+flowchart TD
+    Start((Start)) --> Request[Submit schedule generation request]
+    Request --> LoadData[Load user's lectures, exams, availability, sessions and preferences]
+
+    LoadData --> PrepareAvailability[Prepare available time slots]
+    PrepareAvailability --> ExceptionCheck{Date-specific exception exists?}
+
+    ExceptionCheck -->|Unavailable| NoSlots[Exclude all availability for that date]
+    ExceptionCheck -->|Override| OverrideSlots[Use exception time slots only]
+    ExceptionCheck -->|No exception| RegularSlots[Use direct-date and weekly availability]
+
+    NoSlots --> FilterSlots[Remove past and invalid time slots]
+    OverrideSlots --> FilterSlots
+    RegularSlots --> FilterSlots
+
+    FilterSlots --> TodayCheck{Availability date is today?}
+    TodayCheck -->|Yes| ClipTime[Clip start time to current time and remove elapsed slots]
+    TodayCheck -->|No| KeepTime[Keep valid future time slots]
+    ClipTime --> ValidatePreferences[Validate session and break durations]
+    KeepTime --> ValidatePreferences
+
+    ValidatePreferences --> PreferencesValid{Preferences valid?}
+    PreferencesValid -->|No| PreferenceError[Return validation error]
+    PreferencesValid -->|Yes| SeparateSessions[Separate completed and incomplete study sessions]
+
+    SeparateSessions --> PreserveCompleted[Preserve completed sessions]
+    PreserveCompleted --> Generate[Generate schedule using completed sessions]
+
+    Generate --> SchedulerSteps[Calculate remaining lecture time and exam deadlines]
+    SchedulerSteps --> FreeSlots[Remove occupied time from available slots]
+    FreeSlots --> Allocate[Allocate sessions within free slots before exam deadlines]
+
+    Allocate --> BreakCheck[Respect configured breaks between sessions]
+    BreakCheck --> RemainingCheck{Unscheduled lecture time remains?}
+
+    RemainingCheck -->|Yes| ReportUnscheduled[Record lecture ID and remaining minutes]
+    RemainingCheck -->|No| PrepareResult[Prepare generated sessions]
+
+    ReportUnscheduled --> PrepareResult
+    PrepareResult --> ReplaceIncomplete[Replace user's incomplete study sessions]
+    ReplaceIncomplete --> SaveSuccess{Database replacement successful?}
+
+    SaveSuccess -->|No| SaveError[Return database or replacement error]
+    SaveSuccess -->|Yes| KeepCompleted[Keep completed sessions unchanged]
+    KeepCompleted --> DisplaySchedule[Display updated schedule and unscheduled time]
+
+    DisplaySchedule --> End((End))
+    PreferenceError --> End
+    SaveError --> End
+```

@@ -1281,3 +1281,148 @@ sequenceDiagram
         end
     end
 ```
+
+## 8. Smart Schedule Rescheduling
+
+This diagram illustrates regenerating a study schedule after academic deadlines, availability, or study preferences have changed. Completed sessions are preserved while incomplete sessions are replaced transactionally.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Guard as Global Authentication Guard
+    participant Route as Flask Schedule Route
+    participant Operations as Database Operations
+    participant Scheduler as Scheduler Service
+    database DB as Database
+
+    Note over User,DB: Updated exams, availability, exceptions, or study preferences must be saved before requesting rescheduling.
+    Note over User,Route: Rescheduling uses POST /schedule; there is no separate reschedule endpoint.
+
+    User->>Browser: Request schedule regeneration
+    Browser->>Guard: POST /schedule with CSRF token
+    Guard->>Guard: Validate session user_id
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record or no result
+    Operations-->>Guard: Return user
+
+    alt User is not authenticated
+        Guard->>Guard: Clear session
+        Guard-->>Browser: Redirect to login
+    else User is authenticated
+        Guard->>Guard: Validate CSRF token
+
+        alt CSRF token is invalid
+            Guard-->>Browser: Abort request with HTTP 400
+        else CSRF token is valid
+            Guard->>Guard: Set g.user
+            Guard-->>Route: Continue request
+
+            Route->>Operations: get_user_preferences(user_id)
+            Operations->>DB: SELECT saved session and break durations
+            DB-->>Operations: Return preferences
+            Operations-->>Route: Return current preferences
+
+            Route->>Operations: get_upcoming_exams(user_id)
+            Operations->>DB: SELECT updated upcoming exams
+            DB-->>Operations: Return exams and deadlines
+            Operations-->>Route: Return updated exams
+
+            Route->>Route: prepare_availability(exams, user_id)
+            Route->>Operations: get_weekly_availability(user_id)
+            Operations->>DB: SELECT weekly availability
+            DB-->>Operations: Return weekly rules
+            Operations-->>Route: Return weekly rules
+
+            Route->>Operations: get_availability_exceptions(user_id)
+            Operations->>DB: SELECT date-specific exceptions
+            DB-->>Operations: Return exceptions
+            Operations-->>Route: Return exceptions
+
+            Route->>Operations: get_availability(user_id)
+            Operations->>DB: SELECT direct-date availability
+            DB-->>Operations: Return availability
+            Operations-->>Route: Return direct-date availability
+
+            loop For each date in the planning range
+                Route->>Route: Apply date-specific exception rules
+
+                alt Unavailable exception exists
+                    Route->>Route: Exclude all availability for that date
+                else Override exception exists
+                    Route->>Route: Use only override time interval
+                else No exception exists
+                    Route->>Route: Combine matching weekly and direct-date availability
+                end
+
+                Route->>Route: Remove past dates and invalid slots
+                opt Date is today
+                    Route->>Route: Clip elapsed time and discard expired slots
+                end
+            end
+
+            Route->>Operations: get_study_sessions(user_id)
+            Operations->>DB: SELECT all existing user sessions
+            DB-->>Operations: Return existing sessions
+            Operations-->>Route: Return existing sessions
+
+            Route->>Route: Separate completed sessions from incomplete sessions
+            Note over Route: Completed sessions are retained as occupied study time. Old incomplete sessions are not passed to the scheduler.
+
+            Route->>Operations: get_lectures(user_id)
+            Operations->>DB: SELECT user's lectures
+            DB-->>Operations: Return lectures
+            Operations-->>Route: Return lectures
+
+            Route->>Scheduler: generate_schedule(updated lectures, exams, availability, completed sessions, preferences)
+
+            Scheduler->>Scheduler: Calculate remaining lecture time using completed sessions
+            Scheduler->>Scheduler: Recalculate priorities using updated exam deadlines
+            Scheduler->>Scheduler: Remove occupied periods and required breaks
+            Scheduler->>Scheduler: Allocate new sessions before exam deadlines
+            Scheduler->>Scheduler: Collect any remaining unscheduled minutes
+
+            Scheduler-->>Route: Return replacement sessions and unscheduled time
+
+            Route->>Operations: replace_incomplete_study_sessions(new sessions, user_id)
+            Operations->>DB: Begin transaction
+            Operations->>DB: Delete incomplete sessions owned by user
+            Note over DB: Completed sessions and other users' sessions are preserved.
+
+            loop For each newly generated session
+                Operations->>DB: Insert session only if lecture belongs to user
+
+                alt Lecture belongs to user
+                    DB-->>Operations: Confirm insertion
+                else Lecture is missing or belongs to another user
+                    DB-->>Operations: Report insertion failure
+                    Operations-->>Route: Raise ValueError
+                    Operations->>DB: Roll back transaction
+                    Note over DB: Previously scheduled incomplete sessions are restored.
+                end
+            end
+
+            alt All replacement sessions are inserted
+                Operations->>DB: Commit transaction
+                Operations-->>Route: Return inserted session count
+                Route->>Route: Store unscheduled time for display
+
+                Route->>Operations: get_study_sessions(user_id)
+                Operations->>DB: SELECT updated study sessions
+                DB-->>Operations: Return completed and replacement sessions
+                Operations-->>Route: Return updated sessions
+
+                Route->>Route: Filter sessions for selected week
+                Route-->>Browser: Render schedule.html with updated schedule
+                Browser-->>User: Display regenerated schedule and unscheduled time
+
+                opt User requests regeneration again
+                    User->>Browser: Submit POST /schedule again
+                    Note over Route,DB: The same process runs again. Existing incomplete sessions are replaced instead of duplicated.
+                end
+            end
+        end
+    end
+```

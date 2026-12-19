@@ -1426,3 +1426,126 @@ sequenceDiagram
         end
     end
 ```
+
+## 9. Study Session Completion
+
+This diagram illustrates marking an individual study session as completed from the dashboard, including global authentication, CSRF protection, ownership verification, database update, and frontend response handling.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant JavaScript as Dashboard JavaScript
+    participant Guard as Global Authentication Guard
+    participant App as Flask Application Route
+    participant Operations as Database Operations
+    database DB as Database
+
+    %% Load dashboard
+    User->>Browser: Open dashboard
+    Browser->>Guard: GET /dashboard
+    Guard->>Guard: Read user_id from session
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record or no result
+    Operations-->>Guard: Return user
+
+    alt User is not authenticated
+        Guard->>Guard: Clear session
+        Guard-->>Browser: Redirect to login
+    else User is authenticated
+        Guard->>Guard: Set g.user
+        Guard-->>App: Continue dashboard request
+        App->>Operations: get_study_sessions(user_id)
+        Operations->>DB: SELECT study sessions owned by user
+        DB-->>Operations: Return session records and completion status
+        Operations-->>App: Return sessions
+        App-->>Browser: Render dashboard.html
+        Note over Browser: base.html provides the CSRF meta tag and loads dashboard.js.
+        Browser-->>User: Display study sessions and completion buttons
+    end
+
+    %% Complete a study session
+    User->>Browser: Click Mark as Completed
+    Browser->>JavaScript: completeSession(session_id)
+    JavaScript->>Browser: Read CSRF token from meta tag
+
+    alt CSRF token is missing
+        JavaScript-->>User: Display invalid session alert
+    else CSRF token is available
+        JavaScript->>Browser: fetch POST /complete-session/{session_id}
+        Note over JavaScript,Browser: Send token in the X-CSRF-Token request header.
+
+        Browser->>Guard: POST /complete-session/{session_id}
+        Guard->>Guard: Validate session user_id
+        Guard->>Operations: get_user_by_id(user_id)
+        Operations->>DB: SELECT user by ID
+        DB-->>Operations: Return user record or no result
+        Operations-->>Guard: Return user
+
+        alt User is not authenticated or session is invalid
+            Guard->>Guard: Clear session
+            Guard-->>Browser: Redirect to login
+            Browser-->>JavaScript: Return redirected response
+            JavaScript->>Browser: Navigate to login URL
+            Browser-->>User: Display login page
+        else User is authenticated
+            Guard->>Guard: Compare submitted and stored CSRF tokens
+
+            alt CSRF token is missing or invalid
+                Guard-->>Browser: Abort request with HTTP 400
+                Browser-->>JavaScript: Return non-JSON error response
+                JavaScript->>JavaScript: Reject invalid server response
+                JavaScript-->>User: Display generic error alert
+            else CSRF token is valid
+                Guard->>Guard: Set g.user
+                Guard-->>App: Continue completion request
+
+                App->>Operations: get_study_sessions(user_id)
+                Operations->>DB: SELECT user's study sessions
+                DB-->>Operations: Return session records
+                Operations-->>App: Return sessions
+
+                App->>App: Check whether session_id belongs to user's sessions
+
+                alt Session does not exist or is not owned by user
+                    App-->>Browser: Return JSON HTTP 404 with success=false
+                    Browser-->>JavaScript: Return JSON response
+                    JavaScript->>JavaScript: Parse JSON response
+                    JavaScript->>JavaScript: Check success field
+                    JavaScript-->>User: Display Session not found message
+                else Session belongs to user
+                    App->>Operations: complete_study_session(session_id, user_id)
+                    Operations->>DB: UPDATE study_sessions SET is_completed = 1 WHERE session ID and owner match
+                    DB-->>Operations: Return affected row count
+                    Operations-->>App: Return affected row count
+                    Note over App: The route does not inspect the affected row count after the update.
+
+                    App-->>Browser: Return JSON HTTP 200 with success=true
+                    Browser-->>JavaScript: Return JSON response
+                    JavaScript->>JavaScript: Parse JSON and check success field
+
+                    alt Completion response indicates success
+                        JavaScript-->>User: Display completion success alert
+                        JavaScript->>Browser: Reload current page
+                        Browser->>Guard: GET /dashboard
+                        Guard->>Operations: Validate authenticated user
+                        Operations->>DB: SELECT user by ID
+                        DB-->>Operations: Return user record
+                        Operations-->>Guard: Return user
+                        Guard-->>App: Continue dashboard request
+                        App->>Operations: get_study_sessions(user_id)
+                        Operations->>DB: SELECT updated session status
+                        DB-->>Operations: Return updated sessions
+                        Operations-->>App: Return sessions
+                        App-->>Browser: Render updated dashboard
+                        Browser-->>User: Display session as Completed
+                    else Completion response indicates failure
+                        JavaScript-->>User: Display returned error message
+                    end
+                end
+            end
+        end
+    end
+```

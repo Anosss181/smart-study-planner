@@ -507,3 +507,197 @@ sequenceDiagram
         end
     end
 ```
+
+## 5. Exam Management
+
+This diagram illustrates exam listing, upcoming exam retrieval, creation, details retrieval, editing, and deletion through the JSON API and HTML forms, including authentication, CSRF protection, date validation, ownership checks, and error handling.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Route as Flask Exams Route
+    participant Operations as Database Operations
+    database DB as Database
+
+    Note over Route,DB: Before every request, the route validates the authenticated user and verifies that the user exists in the database.
+    Note over Route: POST, PUT and DELETE requests also require a valid CSRF token.
+
+    %% List all exams
+    User->>Browser: Open exams
+    Browser->>Route: GET /api/exams
+    Route->>Operations: get_exams(user_id)
+    Operations->>DB: SELECT exams joined with subjects WHERE user_id = ?
+    DB-->>Operations: Return user's exams ordered by exam_date
+    Operations-->>Route: Return exams
+    Route-->>Browser: Return JSON exam list
+    Browser-->>User: Display exams
+
+    %% List upcoming exams
+    User->>Browser: Request upcoming exams
+    Browser->>Route: GET /api/exams/upcoming
+    Route->>Operations: get_upcoming_exams(user_id)
+    Operations->>DB: SELECT owned exams WHERE exam_date >= today
+    DB-->>Operations: Return upcoming exams ordered by exam_date
+    Operations-->>Route: Return upcoming exams
+    Route-->>Browser: Return JSON upcoming exam list
+    Browser-->>User: Display upcoming exams
+
+    %% Create exam
+    User->>Browser: Submit subject_id, title and exam_date
+    Browser->>Route: POST /api/exams with JSON and CSRF token
+    Route->>Route: Validate CSRF token
+    Route->>Route: Parse JSON and validate subject_id, title and exam_date
+
+    Note over Route: subject_id must be a positive integer; title must be non-empty; date must be valid YYYY-MM-DD.
+
+    alt Invalid JSON or input data
+        Route-->>Browser: Return HTTP 400 validation error
+    else Input data is valid
+        Route->>Operations: get_subjects(user_id)
+        Operations->>DB: SELECT subjects WHERE user_id = ?
+        DB-->>Operations: Return user's subjects
+        Operations-->>Route: Return subjects
+
+        alt Subject does not exist or is not owned by user
+            Route-->>Browser: Return HTTP 404 Subject not found
+        else Subject belongs to user
+            Route->>Operations: add_exam(subject_id, title, exam_date, user_id)
+            Operations->>DB: INSERT exam using owned subject SELECT
+
+            alt Exam inserted successfully
+                DB-->>Operations: Commit and return inserted exam ID
+                Operations-->>Route: Return exam ID
+                Route-->>Browser: Return HTTP 201 with success message and ID
+                Browser-->>User: Display creation confirmation
+            else Database constraint violation
+                DB-->>Operations: Raise integrity error and rollback
+                Operations-->>Route: Raise integrity error
+                Route-->>Browser: Return HTTP 400 database constraint error
+            end
+        end
+    end
+
+    %% Retrieve exam details
+    User->>Browser: Open exam details
+    Browser->>Route: GET /api/exams/{exam_id}
+    Route->>Operations: get_exam_by_id(exam_id, user_id)
+    Operations->>DB: SELECT exam joined with its subject WHERE exam ID and owner match
+    DB-->>Operations: Return exam or no result
+    Operations-->>Route: Return query result
+
+    alt Exam not found or not owned by user
+        Route-->>Browser: Return HTTP 404 Exam not found
+    else Exam belongs to user
+        Route-->>Browser: Return exam details as JSON
+        Browser-->>User: Display exam details
+    end
+
+    %% Update exam through API
+    User->>Browser: Submit updated title and exam_date
+    Browser->>Route: PUT /api/exams/{exam_id} with JSON and CSRF token
+    Route->>Route: Validate CSRF token and request data
+
+    alt Invalid JSON, title or date
+        Route-->>Browser: Return HTTP 400 validation error
+    else Input data is valid
+        Route->>Operations: update_exam(exam_id, title, exam_date, user_id)
+        Operations->>Operations: Validate exam identity, title and ISO date
+        Operations->>DB: UPDATE exam WHERE ID and subject ownership match
+        DB-->>Operations: Return affected row count
+        Operations-->>Route: Return affected row count
+
+        alt No exam was updated
+            Route-->>Browser: Return HTTP 404 Exam not found
+        else Exam updated successfully
+            Route-->>Browser: Return success JSON response
+            Browser-->>User: Display update confirmation
+        end
+    end
+
+    %% Delete exam through API
+    User->>Browser: Request exam deletion
+    Browser->>Route: DELETE /api/exams/{exam_id} with CSRF token
+    Route->>Route: Validate CSRF token
+    Route->>Operations: delete_exam(exam_id, user_id)
+    Operations->>DB: DELETE exam WHERE ID and subject ownership match
+    DB-->>Operations: Commit transaction and return affected row count
+    Operations-->>Route: Return affected row count
+
+    alt No exam was deleted
+        Route-->>Browser: Return HTTP 404 Exam not found
+    else Exam deleted successfully
+        Route-->>Browser: Return success JSON response
+        Browser-->>User: Display deletion confirmation
+    end
+
+    %% HTML edit form
+    opt User edits an exam through the HTML form
+        User->>Browser: Open exam edit page
+        Browser->>Route: GET /api/exams/{exam_id}/edit
+        Route->>Operations: get_exam_by_id(exam_id, user_id)
+        Operations->>DB: SELECT owned exam
+        DB-->>Operations: Return exam or no result
+        Operations-->>Route: Return query result
+
+        alt Exam not found or not owned by user
+            Route-->>Browser: Return HTTP 404 Exam not found
+        else Exam exists
+            Route->>Route: Read CSRF token from session
+            Route-->>Browser: Render edit_exam.html with exam and CSRF token
+            User->>Browser: Submit updated title and date
+            Browser->>Route: POST /api/exams/{exam_id}/edit with form data and CSRF token
+            Route->>Route: Validate CSRF token, title and ISO date
+
+            alt Invalid form data
+                Route-->>Browser: Re-render edit form with HTTP 400 error
+            else Form data is valid
+                Route->>Operations: update_exam(exam_id, title, exam_date, user_id)
+                Operations->>DB: UPDATE owned exam
+                DB-->>Operations: Return affected row count
+                Operations-->>Route: Return affected row count
+
+                alt No exam updated
+                    Route-->>Browser: Return HTTP 404 Exam not found
+                else Exam updated
+                    Route-->>Browser: Redirect to /study-data with HTTP 303
+                    Browser-->>User: Display updated study data page
+                end
+            end
+        end
+    end
+
+    %% HTML deletion confirmation
+    opt User deletes an exam through the HTML form
+        User->>Browser: Open exam deletion confirmation
+        Browser->>Route: GET /api/exams/{exam_id}/delete
+        Route->>Operations: get_exam_by_id(exam_id, user_id)
+        Operations->>DB: SELECT owned exam
+        DB-->>Operations: Return exam or no result
+        Operations-->>Route: Return query result
+
+        alt Exam not found or not owned by user
+            Route-->>Browser: Return HTTP 404 Exam not found
+        else Exam exists
+            Route->>Route: Read CSRF token from session
+            Route-->>Browser: Render confirm_delete_exam.html
+            User->>Browser: Confirm exam deletion
+            Browser->>Route: POST /api/exams/{exam_id}/delete with CSRF token
+            Route->>Route: Validate CSRF token
+            Route->>Operations: delete_exam(exam_id, user_id)
+            Operations->>DB: DELETE owned exam
+            DB-->>Operations: Commit and return affected row count
+            Operations-->>Route: Return affected row count
+
+            alt No exam deleted
+                Route-->>Browser: Return HTTP 404 Exam not found
+            else Exam deleted successfully
+                Route-->>Browser: Redirect to /study-data with HTTP 303
+                Browser-->>User: Display updated study data page
+            end
+        end
+    end
+
+    Note over Route,Browser: Invalid or missing input and database constraint violations are handled with HTTP 400 responses; unauthenticated requests receive HTTP 401.
+```

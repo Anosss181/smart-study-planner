@@ -926,3 +926,193 @@ sequenceDiagram
         end
     end
 ```
+
+### 6.3 Date-Specific Availability Exceptions
+
+This diagram illustrates creating, updating, listing, and deleting date-specific availability exceptions, including global authentication, CSRF protection, validation, duplicate-date handling, and user ownership.
+
+```mermaid
+sequenceDiagram
+    autonumber
+    actor User
+    participant Browser as Frontend / Browser
+    participant Guard as Global Authentication Guard
+    participant Route as Flask Study Data Route
+    participant Operations as Database Operations
+    database DB as Database
+
+    %% List exceptions
+    User->>Browser: Open weekly availability page
+    Browser->>Guard: GET /availability
+    Guard->>Guard: Validate session and authenticated user
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record
+    Operations-->>Guard: Return user
+    Guard->>Guard: Set g.user
+    Guard-->>Route: Continue request
+
+    Route->>Operations: get_availability_exceptions(user_id)
+    Operations->>DB: SELECT exceptions WHERE user_id = ?
+    DB-->>Operations: Return user's exceptions ordered by date
+    Operations-->>Route: Return exceptions
+    Route->>Operations: get_weekly_availability(user_id)
+    Operations->>DB: SELECT weekly availability WHERE user_id = ?
+    DB-->>Operations: Return weekly availability
+    Operations-->>Route: Return weekly availability
+    Route-->>Browser: Render availability.html with exceptions and weekly availability
+    Browser-->>User: Display availability settings
+
+    %% Create exception
+    User->>Browser: Submit exception date, type and optional times
+    Browser->>Guard: POST /availability-exceptions/add with form data and CSRF token
+    Guard->>Guard: Validate session and authenticated user
+    Guard->>Operations: get_user_by_id(user_id)
+    Operations->>DB: SELECT user by ID
+    DB-->>Operations: Return user record
+    Operations-->>Guard: Return user
+
+    alt User is not authenticated
+        Guard-->>Browser: Clear session and redirect to login
+    else User is authenticated
+        Guard->>Guard: Validate submitted CSRF token
+
+        alt CSRF token is missing or invalid
+            Guard-->>Browser: Abort request with HTTP 400
+        else CSRF token is valid
+            Guard->>Guard: Set g.user
+            Guard-->>Route: Continue request
+
+            Route->>Route: Parse exception_date as YYYY-MM-DD
+
+            alt Date is invalid
+                Route-->>Browser: Return JSON HTTP 400 invalid-date error
+            else Date is valid
+                Route->>Route: Validate exception_type
+
+                alt Type is neither unavailable nor override
+                    Route-->>Browser: Return JSON HTTP 400 invalid-type error
+                else Type is unavailable
+                    Route->>Route: Set start_time and end_time to None
+                else Type is override
+                    Route->>Route: Parse start_time and end_time using HH:MM
+
+                    alt Time format is invalid
+                        Route-->>Browser: Return JSON HTTP 400 invalid-time error
+                    else Time format is valid
+                        Route->>Route: Verify end_time is after start_time
+
+                        alt End time is not after start time
+                            Route-->>Browser: Return JSON HTTP 400 invalid-interval error
+                        else Time interval is valid
+                            Route->>Route: Keep validated override times
+                        end
+                    end
+                end
+
+                opt Exception type and required times are valid
+                    Route->>Operations: get_availability_exceptions(user_id)
+                    Operations->>DB: SELECT exception dates WHERE user_id = ?
+                    DB-->>Operations: Return existing exceptions
+                    Operations-->>Route: Return existing exceptions
+
+                    alt Exception already exists for this date
+                        Route-->>Browser: Return JSON HTTP 409 duplicate-date error
+                    else Date has no existing exception
+                        Route->>Operations: add_availability_exception(date, type, start, end, user_id)
+                        Operations->>DB: INSERT exception with user_id
+
+                        alt Insert succeeds
+                            DB-->>Operations: Commit and return inserted ID
+                            Operations-->>Route: Return exception ID
+                            Route-->>Browser: Return JSON HTTP 200 success message
+                            Browser-->>User: Display saved confirmation
+                        else Database uniqueness constraint is violated
+                            DB-->>Operations: Raise integrity error
+                            Operations-->>Route: Propagate integrity error
+                            Route-->>Browser: Return JSON HTTP 409 duplicate-date error
+                        end
+                    end
+                end
+            end
+        end
+    end
+
+    %% Update exception
+    User->>Browser: Change exception type or override times
+    Browser->>Guard: POST /availability-exceptions/{exception_id}/update with form data and CSRF token
+    Guard->>Guard: Validate session, user and CSRF token
+
+    alt Authentication or CSRF check fails
+        Guard-->>Browser: Return login redirect or HTTP 400
+    else Request passes global protection
+        Guard-->>Route: Continue request
+        Route->>Route: Validate exception_type
+
+        alt Exception type is invalid
+            Route-->>Browser: Return JSON HTTP 400 invalid-type error
+        else Type is unavailable
+            Route->>Route: Set start_time and end_time to None
+        else Type is override
+            Route->>Route: Validate start_time and end_time in HH:MM format
+
+            alt Time format is invalid
+                Route-->>Browser: Return JSON HTTP 400 invalid-time error
+            else Time format is valid
+                Route->>Route: Check end_time is after start_time
+
+                alt End time is not after start time
+                    Route-->>Browser: Return JSON HTTP 400 invalid-interval error
+                else Interval is valid
+                    Route->>Operations: update_availability_exception(exception_id, type, start, end, user_id)
+                    Operations->>DB: UPDATE exception WHERE id = ? AND user_id = ?
+                    DB-->>Operations: Return affected row count
+                    Operations-->>Route: Return affected row count
+
+                    alt Exception was not found or is not owned by user
+                        Route-->>Browser: Return JSON HTTP 404 not-found error
+                    else Exception updated
+                        Route-->>Browser: Return JSON HTTP 200 success message
+                        Browser-->>User: Display update confirmation
+                    end
+                end
+            end
+        end
+
+        opt Exception type is unavailable
+            Route->>Operations: update_availability_exception(exception_id, unavailable, None, None, user_id)
+            Operations->>DB: UPDATE exception WHERE id = ? AND user_id = ?
+            DB-->>Operations: Return affected row count
+            Operations-->>Route: Return affected row count
+
+            alt Exception was not found or is not owned by user
+                Route-->>Browser: Return JSON HTTP 404 not-found error
+            else Exception updated
+                Route-->>Browser: Return JSON HTTP 200 success message
+                Browser-->>User: Display update confirmation
+            end
+        end
+    end
+
+    %% Delete exception
+    User->>Browser: Delete an availability exception
+    Browser->>Guard: POST /availability-exceptions/{exception_id}/delete with CSRF token
+    Guard->>Guard: Validate session, user and CSRF token
+
+    alt Authentication or CSRF check fails
+        Guard-->>Browser: Return login redirect or HTTP 400
+    else Request passes global protection
+        Guard-->>Route: Continue request
+        Route->>Operations: delete_availability_exception(exception_id, user_id)
+        Operations->>DB: DELETE exception WHERE id = ? AND user_id = ?
+        DB-->>Operations: Return affected row count
+        Operations-->>Route: Return affected row count
+
+        alt Exception was not found or is not owned by user
+            Route-->>Browser: Return JSON HTTP 404 not-found error
+        else Exception deleted
+            Route-->>Browser: Return JSON HTTP 200 success message
+            Browser-->>User: Display deletion confirmation
+        end
+    end
+```

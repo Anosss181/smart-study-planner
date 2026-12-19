@@ -85,6 +85,7 @@ sequenceDiagram
     end
 ``
 
+```
 ## 2. User Login and Logout
 
 This diagram illustrates user authentication, session creation, CSRF protection, and logout.
@@ -163,6 +164,7 @@ sequenceDiagram
     end
 ``
 
+```
 ## 3. Course Management
 
 This diagram illustrates viewing, creating, editing, and deleting courses, including input validation, user ownership checks, database constraints, and error handling.
@@ -290,6 +292,7 @@ sequenceDiagram
     end
 ``
 
+```
 ## 4. Lecture Management
 
 This diagram illustrates lecture listing, creation, retrieval, editing, completion, and deletion through the JSON API and HTML forms, including authentication, CSRF protection, ownership checks, validation, and linked study session handling.

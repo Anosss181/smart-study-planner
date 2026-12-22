@@ -1,5 +1,5 @@
-
 from database.errors import INTEGRITY_ERRORS
+
 from flask import (
     Blueprint,
     render_template,
@@ -253,12 +253,6 @@ def create_weekly_availability():
         "Thursday", "Friday", "Saturday"
     }
 
-    if len(set(days)) != len(days):
-
-        return jsonify({
-            "error": "A day cannot be selected more than once."
-        }), 400
-
     availability_list = []
 
     for day, start, end in zip(days, starts, ends):
@@ -294,6 +288,20 @@ def create_weekly_availability():
             return jsonify({
                 "error": "End time must be after start time."
             }), 400
+
+        # Check whether slots overlap on the same day
+        for existing in availability_list:
+
+            if existing["day"] == day:
+
+                if (
+                    start < existing["end_time"]
+                    and end > existing["start_time"]
+                ):
+
+                    return jsonify({
+                        "error": f"Availability slots overlap on {day}."
+                    }), 400
 
         availability_list.append({
             "day": day,

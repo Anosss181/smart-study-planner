@@ -4,7 +4,8 @@ from database.operations import (
     add_subject,
     get_exams,
     get_lectures,
-    get_availability
+    get_availability,
+    get_weekly_availability
 )
 
 
@@ -166,3 +167,65 @@ def test_invalid_weekly_availability_day_not_saved(
 
     assert response.status_code == 400
     assert get_weekly_availability(user_id=user_id) == []
+
+
+def test_multiple_availability_slots_same_day_saved(
+    client, user_id
+):
+    response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": ["Monday", "Monday"],
+            "start_time": ["09:00", "13:00"],
+            "end_time": ["11:00", "15:00"]
+        }
+    )
+
+    assert response.status_code == 200
+
+    saved_slots = get_weekly_availability(user_id=user_id)
+
+    actual_slots = {
+        (slot["day"], slot["start_time"], slot["end_time"])
+        for slot in saved_slots
+    }
+
+    assert actual_slots == {
+        ("Monday", "09:00", "11:00"),
+        ("Monday", "13:00", "15:00")
+    }
+
+
+def test_overlapping_availability_slots_not_saved(
+    client, user_id
+):
+    response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": ["Monday", "Monday"],
+            "start_time": ["09:00", "11:00"],
+            "end_time": ["12:00", "14:00"]
+        }
+    )
+
+    assert response.status_code == 400
+    assert get_weekly_availability(user_id=user_id) == []
+
+
+def test_adjacent_availability_slots_are_allowed(
+    client, user_id
+):
+    response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": ["Monday", "Monday"],
+            "start_time": ["09:00", "11:00"],
+            "end_time": ["11:00", "13:00"]
+        }
+    )
+
+    assert response.status_code == 200
+
+    saved_slots = get_weekly_availability(user_id=user_id)
+
+    assert len(saved_slots) == 2

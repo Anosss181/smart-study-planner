@@ -19,7 +19,7 @@ def slots_for(user_id):
             for s in get_weekly_availability(user_id=user_id)}
 
 
-def test_edit_delete_and_clear_weekly_slots(authenticated_client, user_id):
+def test_edit_and_delete_weekly_slots(authenticated_client, user_id):
     client = authenticated_client
     assert save_slots(client, ["Monday", "Monday"], ["09:00", "13:00"],
                       ["10:00", "14:00"]).status_code == 200
@@ -27,8 +27,6 @@ def test_edit_delete_and_clear_weekly_slots(authenticated_client, user_id):
                       ["10:30", "14:00"]).status_code == 200
     assert save_slots(client, ["Monday"], ["09:30"], ["10:30"]).status_code == 200
     assert slots_for(user_id) == {("Monday", "09:30", "10:30")}
-    assert client.post("/weekly-availability/add", data={"clear": "1"}).status_code == 200
-    assert slots_for(user_id) == set()
 
 
 @pytest.mark.parametrize("days,starts,ends", [

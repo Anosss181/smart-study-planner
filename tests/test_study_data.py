@@ -188,7 +188,6 @@ def test_weekly_availability_persists_after_refresh(
     assert saved[0]["start_time"] == "09:00"
     assert saved[0]["end_time"] == "12:00"
 
-
 def test_multiple_availability_slots_same_day_saved(
     client, user_id
 ):
@@ -249,3 +248,4 @@ def test_adjacent_availability_slots_are_allowed(
     saved_slots = get_weekly_availability(user_id=user_id)
 
     assert len(saved_slots) == 2
+

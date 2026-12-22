@@ -1,4 +1,4 @@
-
+```html
 {% extends "base.html" %}
 
 {% block title %}Study Availability{% endblock %}
@@ -32,6 +32,7 @@
     <p id="result" class="mt-3"></p>
 
 </div>
+
 <div class="availability-panel mt-4">
 
     <h3>Availability Exceptions</h3>
@@ -60,13 +61,8 @@
             <select id="exceptionType"
                     name="exception_type"
                     required>
-                <option value="unavailable">
-                    Unavailable
-                </option>
-
-                <option value="override">
-                    Override weekly hours
-                </option>
+                <option value="unavailable">Unavailable</option>
+                <option value="override">Override weekly hours</option>
             </select>
         </div>
 
@@ -103,108 +99,178 @@
 </div>
 
 <script>
+
+// =========================
+// Weekly Availability
+// =========================
+
 const weekDays = [
     "Sunday", "Monday", "Tuesday",
     "Wednesday", "Thursday", "Friday", "Saturday"
 ];
 
-// Load previously saved availability
 const savedAvailability = {{ weekly_availability | tojson }};
-const exceptionType = document.getElementById("exceptionType");
-const exceptionTimes = document.getElementById("exceptionTimes");
-const exceptionStart = document.getElementById("exceptionStart");
-const exceptionEnd = document.getElementById("exceptionEnd");
-
-function toggleExceptionTimes() {
-    const isOverride = exceptionType.value === "override";
-
-    exceptionTimes.style.display = isOverride ? "block" : "none";
-
-    exceptionStart.required = isOverride;
-    exceptionEnd.required = isOverride;
-
-    if (!isOverride) {
-        exceptionStart.value = "";
-        exceptionEnd.value = "";
-    }
-}
-
-exceptionType.addEventListener("change", toggleExceptionTimes);
-toggleExceptionTimes();
 
 const daysContainer = document.getElementById("days");
 
-weekDays.forEach((day, index) => {
+function addSlot(slotsContainer, startValue = "", endValue = "", enabled = true) {
 
-    const savedDay = savedAvailability.find(item => item.day === day);
+    const slot = document.createElement("div");
+    slot.className = "availability-slot mb-2";
 
-    const isChecked = savedDay !== undefined;
-
-    const startTime = savedDay ? savedDay.start_time : "";
-    const endTime = savedDay ? savedDay.end_time : "";
-
-    const row = document.createElement("div");
-
-    row.className = "availability-day";
-
-    row.innerHTML = `
-        <input type="checkbox"
-               class="available"
-               id="day${index}"
-               ${isChecked ? "checked" : ""}>
-
-        <strong>${day}</strong>
-
+    slot.innerHTML = `
+        <label>Start:</label>
         <input type="time"
                class="start"
-               ${isChecked ? "" : "disabled"}>
+               value="${startValue}"
+               ${enabled ? "" : "disabled"}
+               required>
 
+        <label>End:</label>
         <input type="time"
                class="end"
-               ${isChecked ? "" : "disabled"}>
+               value="${endValue}"
+               ${enabled ? "" : "disabled"}
+               required>
+
+        <button type="button"
+                class="btn btn-sm btn-danger remove-slot">
+            Remove
+        </button>
+    `;
+
+    slot.querySelector(".remove-slot").addEventListener("click", function() {
+
+        slot.remove();
+
+        if (slotsContainer.children.length === 0) {
+            const dayRow = slotsContainer.closest(".availability-day");
+            const checkbox = dayRow.querySelector(".available");
+
+            checkbox.checked = false;
+        }
+
+    });
+
+    slotsContainer.appendChild(slot);
+}
+
+
+weekDays.forEach((day, index) => {
+
+    const savedSlots = savedAvailability.filter(
+        item => item.day === day
+    );
+
+    const isChecked = savedSlots.length > 0;
+
+    const row = document.createElement("div");
+    row.className = "availability-day mb-4";
+
+    row.innerHTML = `
+        <div class="mb-2">
+
+            <input type="checkbox"
+                   class="available"
+                   id="day${index}"
+                   ${isChecked ? "checked" : ""}>
+
+            <strong>${day}</strong>
+
+        </div>
+
+        <div class="slots-container"></div>
+
+        <button type="button"
+                class="btn btn-sm btn-success add-slot">
+            + Add Slot
+        </button>
     `;
 
     const checkbox = row.querySelector(".available");
-    const startInput = row.querySelector(".start");
-    const endInput = row.querySelector(".end");
+    const slotsContainer = row.querySelector(".slots-container");
+    const addButton = row.querySelector(".add-slot");
 
-    startInput.value = startTime;
-    endInput.value = endTime;
+    if (savedSlots.length > 0) {
+
+        savedSlots.forEach(slot => {
+            addSlot(
+                slotsContainer,
+                slot.start_time,
+                slot.end_time,
+                true
+            );
+        });
+
+    } else {
+
+        addSlot(slotsContainer, "", "", false);
+
+    }
 
     checkbox.addEventListener("change", function() {
 
-        startInput.disabled = !this.checked;
-        endInput.disabled = !this.checked;
+        const inputs = slotsContainer.querySelectorAll("input");
 
-        if (!this.checked) {
-            startInput.value = "";
-            endInput.value = "";
-        }
+        inputs.forEach(input => {
+            input.disabled = !this.checked;
+        });
+
+    });
+
+    addButton.addEventListener("click", function() {
+
+        checkbox.checked = true;
+
+        addSlot(slotsContainer, "", "", true);
+
     });
 
     daysContainer.appendChild(row);
+
 });
+
+
+// =========================
+// Save Weekly Availability
+// =========================
 
 document.getElementById("availabilityForm")
 .addEventListener("submit", async function(event) {
 
     event.preventDefault();
 
-    const rows = document.querySelectorAll(".availability-day");
-
     const formData = new FormData(this);
+    const result = document.getElementById("result");
 
-    let selectedDays = 0;
+    let selectedSlots = 0;
     let error = false;
 
-    rows.forEach((row, index) => {
+    const availabilityByDay = {};
+
+    document.querySelectorAll(".availability-day").forEach(row => {
 
         const checkbox = row.querySelector(".available");
 
-        if (checkbox.checked) {
+        if (!checkbox.checked) {
+            return;
+        }
 
-            const start = row.querySelector(".start").value;
-            const end = row.querySelector(".end").value;
+        const day = row.querySelector("strong").textContent;
+
+        const slots = row.querySelectorAll(".availability-slot");
+
+        availabilityByDay[day] = [];
+
+        if (slots.length === 0) {
+            error = true;
+            return;
+        }
+
+        slots.forEach(slot => {
+
+            const start = slot.querySelector(".start").value;
+            const end = slot.querySelector(".end").value;
 
             if (
                 !/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(start) ||
@@ -215,25 +281,76 @@ document.getElementById("availabilityForm")
                 return;
             }
 
-            formData.append("day", weekDays[index]);
-            formData.append("start_time", start);
-            formData.append("end_time", end);
+            availabilityByDay[day].push({
+                start_time: start,
+                end_time: end
+            });
 
-            selectedDays++;
-        }
+            selectedSlots++;
+
+        });
+
     });
 
-    const result = document.getElementById("result");
 
-    if (error || selectedDays === 0) {
+    // Check overlapping slots on the same day
+
+    for (const day in availabilityByDay) {
+
+        const slots = availabilityByDay[day];
+
+        slots.sort((a, b) =>
+            a.start_time.localeCompare(b.start_time)
+        );
+
+        for (let i = 0; i < slots.length - 1; i++) {
+
+            if (
+                slots[i + 1].start_time < slots[i].end_time
+            ) {
+
+                error = true;
+
+                result.textContent =
+                    `Availability slots overlap on ${day}.`;
+
+                result.className = "mt-3 text-danger";
+
+                return;
+
+            }
+
+        }
+
+    }
+
+
+    if (error || selectedSlots === 0) {
 
         result.textContent =
-            "Please select at least one day and enter valid times.";
+            "Please select at least one day and enter valid times for all slots.";
 
         result.className = "mt-3 text-danger";
 
         return;
+
     }
+
+
+    // Send all slots to the backend
+
+    for (const day in availabilityByDay) {
+
+        availabilityByDay[day].forEach(slot => {
+
+            formData.append("day", day);
+            formData.append("start_time", slot.start_time);
+            formData.append("end_time", slot.end_time);
+
+        });
+
+    }
+
 
     try {
 
@@ -248,8 +365,8 @@ document.getElementById("availabilityForm")
         if (response.redirected) {
 
             window.location.href = response.url;
-
             return;
+
         }
 
         const contentType =
@@ -261,8 +378,8 @@ document.getElementById("availabilityForm")
                 "Could not save availability. Please refresh and try again.";
 
             result.className = "mt-3 text-danger";
-
             return;
+
         }
 
         const data = await response.json();
@@ -278,6 +395,7 @@ document.getElementById("availabilityForm")
                 data.error || "Error saving availability.";
 
             result.className = "mt-3 text-danger";
+
         }
 
     } catch (error) {
@@ -289,7 +407,40 @@ document.getElementById("availabilityForm")
 
 });
 
-// Load saved availability exceptions
+
+// =========================
+// Availability Exceptions
+// =========================
+
+const exceptionType = document.getElementById("exceptionType");
+const exceptionTimes = document.getElementById("exceptionTimes");
+const exceptionStart = document.getElementById("exceptionStart");
+const exceptionEnd = document.getElementById("exceptionEnd");
+
+function toggleExceptionTimes() {
+
+    const isOverride = exceptionType.value === "override";
+
+    exceptionTimes.style.display = isOverride ? "block" : "none";
+
+    exceptionStart.required = isOverride;
+    exceptionEnd.required = isOverride;
+
+    if (!isOverride) {
+        exceptionStart.value = "";
+        exceptionEnd.value = "";
+    }
+
+}
+
+exceptionType.addEventListener("change", toggleExceptionTimes);
+toggleExceptionTimes();
+
+
+// =========================
+// Load Saved Exceptions
+// =========================
+
 const savedExceptions = {{ availability_exceptions | tojson }};
 
 const exceptionsList = document.getElementById("exceptionsList");
@@ -300,8 +451,10 @@ function renderExceptions() {
     exceptionsList.innerHTML = "";
 
     if (savedExceptions.length === 0) {
+
         exceptionsList.textContent = "No exceptions added yet.";
         return;
+
     }
 
     savedExceptions.forEach(exception => {
@@ -312,12 +465,17 @@ function renderExceptions() {
         const details = document.createElement("span");
 
         if (exception.exception_type === "unavailable") {
+
             details.textContent =
                 `${exception.exception_date} — Unavailable`;
+
         } else {
+
             details.textContent =
                 `${exception.exception_date} — Override: ${exception.start_time} to ${exception.end_time}`;
+
         }
+
 
         const editButton = document.createElement("button");
         editButton.type = "button";
@@ -336,30 +494,48 @@ function renderExceptions() {
             const normalizedType = type.trim().toLowerCase();
 
             if (!["unavailable", "override"].includes(normalizedType)) {
+
                 alert("Invalid exception type.");
                 return;
+
             }
 
             let start = "";
             let end = "";
 
             if (normalizedType === "override") {
-                start = prompt("Enter start time (HH:MM):", exception.start_time || "");
+
+                start = prompt(
+                    "Enter start time (HH:MM):",
+                    exception.start_time || ""
+                );
+
                 if (start === null) return;
 
-                end = prompt("Enter end time (HH:MM):", exception.end_time || "");
+                end = prompt(
+                    "Enter end time (HH:MM):",
+                    exception.end_time || ""
+                );
+
                 if (end === null) return;
+
             }
 
             const formData = new FormData();
-            formData.append("csrf_token", document.querySelector(
-                '#exceptionForm input[name="csrf_token"]'
-            ).value);
+
+            formData.append(
+                "csrf_token",
+                document.querySelector(
+                    '#exceptionForm input[name="csrf_token"]'
+                ).value
+            );
+
             formData.append("exception_type", normalizedType);
             formData.append("start_time", start);
             formData.append("end_time", end);
 
             try {
+
                 const response = await fetch(
                     `/availability-exceptions/${exception.id}/update`,
                     {
@@ -371,16 +547,22 @@ function renderExceptions() {
                 const data = await response.json();
 
                 if (!response.ok) {
+
                     alert(data.error || "Error updating exception.");
                     return;
+
                 }
 
                 window.location.reload();
 
             } catch (error) {
+
                 alert("Could not connect to the server.");
+
             }
+
         });
+
 
         const deleteButton = document.createElement("button");
         deleteButton.type = "button";
@@ -394,11 +576,16 @@ function renderExceptions() {
             }
 
             const formData = new FormData();
-            formData.append("csrf_token", document.querySelector(
-                '#exceptionForm input[name="csrf_token"]'
-            ).value);
+
+            formData.append(
+                "csrf_token",
+                document.querySelector(
+                    '#exceptionForm input[name="csrf_token"]'
+                ).value
+            );
 
             try {
+
                 const response = await fetch(
                     `/availability-exceptions/${exception.id}/delete`,
                     {
@@ -410,29 +597,40 @@ function renderExceptions() {
                 const data = await response.json();
 
                 if (!response.ok) {
+
                     alert(data.error || "Error deleting exception.");
                     return;
+
                 }
 
                 window.location.reload();
 
             } catch (error) {
+
                 alert("Could not connect to the server.");
+
             }
+
         });
+
 
         item.appendChild(details);
         item.appendChild(editButton);
         item.appendChild(deleteButton);
 
         exceptionsList.appendChild(item);
+
     });
+
 }
 
 renderExceptions();
 
 
-// Submit availability exception
+// =========================
+// Submit Availability Exception
+// =========================
+
 document.getElementById("exceptionForm")
 .addEventListener("submit", async function(event) {
 
@@ -455,26 +653,32 @@ document.getElementById("exceptionForm")
 
         if (response.ok) {
 
-            result.textContent = data.message || "Exception saved successfully.";
+            result.textContent =
+                data.message || "Exception saved successfully.";
+
             result.className = "mt-3 text-success";
 
             window.location.reload();
 
         } else {
 
-            result.textContent = data.error || "Error saving exception.";
+            result.textContent =
+                data.error || "Error saving exception.";
+
             result.className = "mt-3 text-danger";
+
         }
 
     } catch (error) {
 
         result.textContent = "Could not connect to the server.";
         result.className = "mt-3 text-danger";
+
     }
 
 });
 
-
 </script>
 
 {% endblock %}
+```

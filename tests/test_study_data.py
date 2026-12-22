@@ -1,10 +1,12 @@
+
 import pytest
 
 from database.operations import (
     add_subject,
     get_exams,
     get_lectures,
-    get_availability
+    get_availability,
+    get_weekly_availability
 )
 
 
@@ -15,7 +17,6 @@ def client(authenticated_client):
 
 @pytest.fixture
 def subject_id(user_id):
-
     return add_subject(
         "Software Engineering",
         "CSCI313",
@@ -34,7 +35,6 @@ def subject_id(user_id):
 def test_invalid_exam_date_not_saved(
     client, subject_id, exam_date, user_id
 ):
-
     response = client.post("/exams/add", data={
         "subject_id": str(subject_id),
         "title": "Final Exam",
@@ -46,7 +46,6 @@ def test_invalid_exam_date_not_saved(
 
 
 def test_invalid_subject_id_not_saved(client, user_id):
-
     response = client.post("/exams/add", data={
         "subject_id": "abc",
         "title": "Final Exam",
@@ -60,7 +59,6 @@ def test_invalid_subject_id_not_saved(client, user_id):
 def test_missing_exam_subject_id_not_saved(
     client, user_id
 ):
-
     response = client.post("/exams/add", data={
         "subject_id": "",
         "title": "Final Exam",
@@ -80,7 +78,6 @@ def test_missing_exam_subject_id_not_saved(
 def test_invalid_lecture_subject_id_not_saved(
     client, invalid_subject_id, user_id
 ):
-
     response = client.post("/lectures/add", data={
         "subject_id": invalid_subject_id,
         "title": "Introduction to Python",
@@ -101,7 +98,6 @@ def test_invalid_lecture_subject_id_not_saved(
 def test_invalid_availability_date_not_saved(
     client, invalid_date, user_id
 ):
-
     response = client.post("/availability/add", data={
         "study_date": invalid_date,
         "start_time": "09:00",
@@ -124,7 +120,6 @@ def test_invalid_availability_date_not_saved(
 def test_invalid_availability_times_not_saved(
     client, start_time, end_time, user_id
 ):
-
     response = client.post("/availability/add", data={
         "study_date": "2027-01-15",
         "start_time": start_time,
@@ -138,7 +133,6 @@ def test_invalid_availability_times_not_saved(
 def test_nonexistent_exam_subject_not_saved(
     client, user_id
 ):
-
     response = client.post("/exams/add", data={
         "subject_id": "99999",
         "title": "Final Exam",
@@ -153,8 +147,6 @@ def test_nonexistent_exam_subject_not_saved(
 def test_invalid_weekly_availability_day_not_saved(
     client, user_id
 ):
-    from database.operations import get_weekly_availability
-
     response = client.post(
         "/weekly-availability/add",
         data={
@@ -166,3 +158,32 @@ def test_invalid_weekly_availability_day_not_saved(
 
     assert response.status_code == 400
     assert get_weekly_availability(user_id=user_id) == []
+
+
+def test_weekly_availability_persists_after_refresh(
+    client, user_id
+):
+    response = client.post(
+        "/weekly-availability/add",
+        data={
+            "day": "Monday",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }
+    )
+
+    assert response.status_code == 200
+
+    response = client.get("/availability")
+
+    assert response.status_code == 200
+    assert b"Monday" in response.data
+    assert b"09:00" in response.data
+    assert b"12:00" in response.data
+
+    saved = get_weekly_availability(user_id=user_id)
+
+    assert len(saved) == 1
+    assert saved[0]["day"] == "Monday"
+    assert saved[0]["start_time"] == "09:00"
+    assert saved[0]["end_time"] == "12:00"

@@ -22,7 +22,7 @@ This directory records sprint progress, blockers, decisions and actual team meet
 | [14 December academic acceptance review](2026-12-14-academic-acceptance-review.md) | Asynchronous technical review | Verified issue discussions and acceptance decisions |
 | [15–16 December progress](2026-12-15-to-16-progress.md) | Repository progress log | Verified repository history; not meeting minutes |
 
-An asynchronous technical acceptance review is now documented. Team-wide sprint planning, review and retrospective records are still pending.Add each verified meeting as a separate dated file, e.g. `2026-12-14-sprint-planning.md` if that meeting really occurred on that date. If discussion takes place asynchronously, label it as such and record only confirmed contributors and their responses. Record the actual time/date or date range, participants, decisions, action owners and evidence. Do not infer attendance from GitHub usernames.
+The asynchronous technical acceptance review and the team-confirmed final sprint review and retrospective of 22 December are documented. Separate sprint planning records remain unconfirmed. Add each verified meeting as a separate dated file, e.g. `2026-12-14-sprint-planning.md` if that meeting really occurred on that date. If discussion takes place asynchronously, label it as such and record only confirmed contributors and their responses. Record the actual time/date or date range, participants, decisions, action owners and evidence. Do not infer attendance from GitHub usernames.
 
 ## Team and backlog ownership
 
@@ -56,6 +56,6 @@ Maintain separate commits for each meeting summary. Update this index and backlo
 - [Pull requests](https://github.com/Anosss181/smart-study-planner/pulls)
 - [GitHub Actions](https://github.com/Anosss181/smart-study-planner/actions)
 
-## Final Sprint Review and Retrospective
+## Final Sprint Review and Retrospective (merged through PR #125)
 
 - [22 December 2026](2026-12-22-final-sprint-review.md) - Team-confirmed final sprint review and retrospective, with subsequent acceptance testing evidence.

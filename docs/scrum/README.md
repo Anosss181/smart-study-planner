@@ -55,3 +55,7 @@ Maintain separate commits for each meeting summary. Update this index and backlo
 - [Issues](https://github.com/Anosss181/smart-study-planner/issues)
 - [Pull requests](https://github.com/Anosss181/smart-study-planner/pulls)
 - [GitHub Actions](https://github.com/Anosss181/smart-study-planner/actions)
+
+## Final Sprint Review and Retrospective
+
+- [22 December 2026](2026-12-22-final-sprint-review.md) - Team-confirmed final sprint review and retrospective, with subsequent acceptance testing evidence.

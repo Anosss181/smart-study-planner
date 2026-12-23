@@ -4,13 +4,13 @@
 - **Initial review date:** 2026-12-16
 - **Initial application baseline:** [`4f5cddd`](https://github.com/Anosss181/smart-study-planner/commit/4f5cddd652befe5921894b7e69fca4e01221565e)
 - **Reference:** [SRS](SRS.md) · [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2)
-- **Overall verdict:** PRELIMINARY — final acceptance not granted.
+- **Overall verdict:** Release-candidate functional checks passed; final acceptance pending documented residual checks and team sign-off.
 
 ## 1. Scope and evidence rules
 
-This is a living acceptance record for the integrated application and the Phase 2 delivery requirements. The final run must use the actual release revision and be repeated after the remaining features are integrated. An implemented feature, closed issue, green workflow or previous test report is not by itself evidence that a new acceptance test has passed.
+This is a living acceptance record for the integrated application and the Phase 2 delivery requirements. The final integrated application revision tested on 23 December 2026 is `b33fba8`. Repeat affected tests after any subsequent application-code changes. An implemented feature, closed issue, green workflow or previous test report is not by itself evidence that a new acceptance test has passed.
 
-Status definitions: PASS = executed with observed expected result; FAIL = executed with unexpected result; NOT RUN = not executed for this record; BLOCKED = prerequisite not yet available; PREVIOUS = historical evidence only. Record each execution's date, revision, environment, tester and result. Link separate defect issues for failures. Do not include credentials, session tokens, real student information or database connection strings.
+Status definitions: PASS = executed with observed expected result; REPORTED PASS = successful result confirmed by the named tester; PARTIAL = a core check passed but some listed criteria lack specific evidence; FAIL = unexpected result; NOT RUN = not executed for this record; PREVIOUS = historical evidence only. Automated and manual results are recorded separately. Record each execution's date, revision, environment, tester and result. Link separate defect issues for failures. Do not include credentials, session tokens, real student information or database connection strings.
 
 ## 2. Verified baseline evidence (not a new run)
 
@@ -29,9 +29,11 @@ Status definitions: PASS = executed with observed expected result; FAIL = execut
 | Local regression after test fix | Local fix working tree, subsequently committed as `8a0bb8f` | Windows, Python 3.15.0; isolated SQLite fixtures and local PostgreSQL 17.12 | 16 Dec 2026 / Anas | PASS — 381 passed, 50 subtests passed, 0 skipped, 0 failures; 71.97 s |
 | PostgreSQL integration before fix | Local pre-fix working tree; exact execution HEAD not recorded | Windows, Python 3.15.0; dedicated local PostgreSQL 17.12 | 16 Dec 2026 / Anas | FAIL — 4 passed, 2 failed; 1.67 s; [#107](https://github.com/Anosss181/smart-study-planner/issues/107) |
 | PostgreSQL integration after fix | Local fix working tree, subsequently committed as `8a0bb8f` | Same dedicated local PostgreSQL test environment | 16 Dec 2026 / Anas | PASS — 6 passed, 0 skipped, 0 failures; 2.18 s |
-| Local functional browser | Record HEAD | Separate development SQLite database | Pending | NOT RUN |
-| Live smoke and functional acceptance | Confirm deployed revision | PythonAnywhere / test accounts | Pending | NOT RUN |
-| Final regression and CI/CD | Final release revision | Local and CI | Pending | BLOCKED — remaining features |
+| Final local regression | [`b33fba8`](https://github.com/Anosss181/smart-study-planner/commit/b33fba86cc0e8c3c12b0a91460c286404cd27cbc) | Windows, Python 3.15.0; SQLite fixtures and dedicated local PostgreSQL 17 test DB | 23 Dec 2026 / Anas | PASS — 423 passed, 51 subtests passed, 0 skipped, 0 failures; 43.34 s; local terminal output |
+| Local functional browser | `b33fba8` | Separate development SQLite DB | 23 Dec 2026 / Anas | REPORTED PASS — all 15 manual categories (Section 3.2) |
+| Live smoke test | Deployment workflow for `b33fba8` succeeded; deployed file SHA not inspected independently | PythonAnywhere / test account | 23 Dec 2026 / Anas | REPORTED PASS — account access and course record retained between logins |
+| Production persistence after reload | Same hosted application | PythonAnywhere; production SQLite documented in deployment guide | 23 Dec 2026 / Aliaa (reload), Anas (verification) | REPORTED PASS — existing test course remained available after application reload |
+| Integrated CI/CD | `b33fba8` | GitHub Actions, Python 3.13 | 23 Dec 2026 / workflow | PASS — [run #209](https://github.com/Anosss181/smart-study-planner/actions/runs/51208281523), test and deploy jobs both successful |
 
 ### 3.1 PostgreSQL defect investigation and resolution — 16 December 2026
 
@@ -50,72 +52,106 @@ The fix corrected three calls in `tests/test_postgresql.py` without changing app
 
 Evidence: local terminal results supplied by Anas; the PR records the fix and local regression results. The dedicated PostgreSQL database was local, not the production database. The tests ran before the fix was committed; the commit references identify the recorded change, not a separately executed post-merge run. Both PR test checks succeeded, but the CI workflow does not provision PostgreSQL, so those checks do not establish PostgreSQL coverage. No formal GitHub peer approval was recorded for PR #108 when checked after merge.
 
-The local tests used Python 3.15.0; CI uses Python 3.13. Repeat the PostgreSQL and full regression suites on the final integrated revision using the supported Python 3.13 environment. These results do not verify the actual production backend, browser behavior or persistence after deployment.
+The local tests used Python 3.15.0; CI uses Python 3.13. The final integrated regression was repeated on the local Python 3.15.0 environment with PostgreSQL enabled; GitHub Actions used Python 3.13. A separate local Python 3.13 run with PostgreSQL remains unperformed. The historical results alone do not verify production behavior; see the later reported live checks.
+
+### 3.2 Manual and production evidence — 23 December 2026
+
+Anas confirmed all 15 local manual categories below on the integrated application. The originally unverified overlap and date-exception categories were subsequently tested and reported successful, including both Unavailable and Override. These are category-level reports, not detailed per-step logs or independently reproduced observations.
+
+| Manual category | Reported result |
+| --- | --- |
+| Registration, login and logout | PASS |
+| Course add/edit/delete | PASS |
+| Lecture add/edit/delete | PASS |
+| Exam add/edit/delete | PASS |
+| Multiple availability slots | PASS |
+| Overlapping-slot validation | PASS |
+| Unavailable and override date exceptions | PASS |
+| Custom session durations and breaks | PASS |
+| Schedule generation | PASS |
+| Smart rescheduling | PASS |
+| Mark session completed | PASS |
+| Dashboard and progress analytics | PASS |
+| Weekly calendar | PASS |
+| User data isolation | PASS |
+| Local data persistence after restarting the app | PASS |
+
+The full regression command was `python -m pytest -q -rs --tb=short`, with `TEST_DATABASE_URL` configured to a dedicated PostgreSQL test database. The terminal reported:
+
+```text
+423 passed, 51 subtests passed in 43.34s
+```
+
+No failure or skip was reported. Local testing did not use the production database.
+
+The live smoke test included registration/login and a test course retained between logins. Aliaa subsequently performed a PythonAnywhere application reload, and Anas confirmed that the existing test course remained available afterward. This verifies that record's persistence across a reload as reported by the participants; it does not establish backup restoration, comprehensive production flow coverage or survival of a separate redeployment.
 
 ## 4. Functional acceptance matrix
 
-Run the following against test data, first on an isolated local database and then on the hosted application where appropriate. Use independent accounts A and B, future dates relative to the test day, unique disposable records and no real student data. Record observed results and evidence alongside each case.
+The matrix connects the original detailed SRS procedures to current reported manual checks and regression evidence. Use disposable data and independent accounts for additional checks. A reported core-category pass does not establish each listed subcriterion.
 
 | ID | SRS trace | Scenario and expected result | Status |
 | --- | --- | --- | --- |
-| AT-01 | FR-AUTH-01–03,07; UC-01 | Register A and B; reject duplicate email including case variants, invalid email, short password and mismatched confirmation; no unintended account. | NOT RUN |
-| AT-02 | FR-AUTH-04–07; UC-02,08 | Correct login succeeds; wrong credentials fail; anonymous access to protected pages is denied; logout clears session and protected URL requires login again. | NOT RUN |
-| AT-03 | FR-COURSE-01–02; UC-03 | Create, view, edit, reload and delete an eligible course; reject duplicate code within A, allow same code for B; preserve dependent records. | NOT RUN |
-| AT-04 | FR-LECT-01–03; UC-03 | Create lecture, reject invalid duration/title, edit and reload; delete eligible lecture; reject deletion of lecture with linked sessions. | NOT RUN |
-| AT-05 | FR-EXAM-01–03; UC-03 | Create and edit valid exam, reject invalid date, persist updates, delete eligible exam; new generation respects revised deadline. | NOT RUN |
-| AT-06 | FR-AV-01–03; UC-04 | Save recurring weekly and dated intervals; reload, log out/in and generate with saved hours; reject reversed times/invalid dates. Restart verification in AT-17. | NOT RUN — #43 remains open |
-| AT-07 | FR-AV-04,06 | Create two non-overlapping slots for one weekday; edit/delete independently; reject overlaps; isolate by owner. | BLOCKED — #50 |
-| AT-08 | FR-AV-05–06 | Exclude a recurring date, override with specific hours, remove exception and restore recurrence; isolate by owner. | BLOCKED — #51 |
-| AT-09 | FR-SCH-01–04,06; UC-05 | Generate with two courses and distinct future exams; verify earlier deadline priority, no past/overlapping/out-of-slot sessions, no sessions on/after exam, correct unscheduled minutes; repeat generation without duplicate allocation. | NOT RUN |
-| AT-10 | FR-SET-01–02 | Save 30-minute study sessions and 10-minute breaks; verify persistence, valid ranges (15–180 / 0–60), independent preferences and gaps in newly generated sessions. Rescheduling portion deferred to AT-11. | NOT RUN |
-| AT-11 | FR-RES-01–03; FR-SET-02; UC-07 | Complete one session, change availability/deadlines, reschedule; preserve completed sessions, replace affected incomplete sessions, obey preferences/exceptions, no duplicates on repeat, rollback on failure and no cross-account changes. | BLOCKED — #52, #50, #51 |
-| AT-12 | FR-SCH-05; FR-DASH-01–03; UC-06 | Check empty dashboard, then known session durations/counts; complete a session and verify completion and analytics update correctly. | NOT RUN |
-| AT-13 | FR-CAL-01–02 | Inspect weekly calendar, previous/next weeks, empty week, session times/status; verify owner and date filtering. | NOT RUN |
-| AT-14 | FR-AV-06; FR-SCH-06; NFR-SEC-02 | Switch between A and B; courses, lectures, exams, availability, settings, sessions and analytics remain separate; use existing automated isolation tests for direct unauthorized requests. | NOT RUN — repeat for new features |
+| AT-01 | FR-AUTH-01–03,07; UC-01 | Register A and B; reject duplicate email including case variants, invalid email, short password and mismatched confirmation; no unintended account. | PARTIAL — registration reported PASS; detailed negative checks covered by regression, not individually logged. |
+| AT-02 | FR-AUTH-04–07; UC-02,08 | Correct login succeeds; wrong credentials fail; anonymous access to protected pages is denied; logout clears session and protected URL requires login again. | PARTIAL — login/logout reported PASS; detailed negative/protected-route cases not individually logged. |
+| AT-03 | FR-COURSE-01–02; UC-03 | Create, view, edit, reload and delete an eligible course; reject duplicate code within A, allow same code for B; preserve dependent records. | PARTIAL — CRUD reported PASS; detailed uniqueness/dependency checks covered by regression, not individually logged. |
+| AT-04 | FR-LECT-01–03; UC-03 | Create lecture, reject invalid duration/title, edit and reload; delete eligible lecture; reject deletion of lecture with linked sessions. | PARTIAL — CRUD reported PASS; detailed negative and linked-record checks not individually logged. |
+| AT-05 | FR-EXAM-01–03; UC-03 | Create and edit valid exam, reject invalid date, persist updates, delete eligible exam; new generation respects revised deadline. | PARTIAL — CRUD reported PASS; revised deadline behavior supported by scheduler regression. |
+| AT-06 | FR-AV-01–03; UC-04 | Save recurring weekly and dated intervals; reload, log out/in and generate with saved hours; reject reversed times/invalid dates. Restart verification in AT-17. | PARTIAL — multiple slots and local restart passed; original Phase 1 failure not reproduced; individual dated-interval/invalid cases not separately logged. |
+| AT-07 | FR-AV-04,06 | Create two non-overlapping slots for one weekday; edit/delete independently; reject overlaps; isolate by owner. | REPORTED PASS — multiple slots and overlap rejection; regression coverage in #69; individual edit/delete evidence not separately logged. |
+| AT-08 | FR-AV-05–06 | Exclude a recurring date, override with specific hours, remove exception and restore recurrence; isolate by owner. | REPORTED PASS — both Unavailable and Override; removal/owner-specific steps not logged individually. |
+| AT-09 | FR-SCH-01–04,06; UC-05 | Generate with two courses and distinct future exams; verify earlier deadline priority, no past/overlapping/out-of-slot sessions, no sessions on/after exam, correct unscheduled minutes; repeat generation without duplicate allocation. | REPORTED PASS — core schedule generation; detailed constraints covered by scheduler tests. |
+| AT-10 | FR-SET-01–02 | Save 30-minute study sessions and 10-minute breaks; verify persistence, valid ranges (15–180 / 0–60), independent preferences and gaps in newly generated sessions. Rescheduling portion deferred to AT-11. | REPORTED PASS — custom session duration and breaks; range & ownership cases covered by tests. |
+| AT-11 | FR-RES-01–03; FR-SET-02; UC-07 | Complete one session, change availability/deadlines, reschedule; preserve completed sessions, replace affected incomplete sessions, obey preferences/exceptions, no duplicates on repeat, rollback on failure and no cross-account changes. | REPORTED PASS — core rescheduling; preserved sessions, rollback and duplicate prevention covered by PRs #111/#112/#114 and final regression. |
+| AT-12 | FR-SCH-05; FR-DASH-01–03; UC-06 | Check empty dashboard, then known session durations/counts; complete a session and verify completion and analytics update correctly. | REPORTED PASS — mark completed, dashboard and analytics; detailed numeric checks not individually logged. |
+| AT-13 | FR-CAL-01–02 | Inspect weekly calendar, previous/next weeks, empty week, session times/status; verify owner and date filtering. | REPORTED PASS — weekly calendar; individual navigation and empty-state cases not logged. |
+| AT-14 | FR-AV-06; FR-SCH-06; NFR-SEC-02 | Switch between A and B; courses, lectures, exams, availability, settings, sessions and analytics remain separate; use existing automated isolation tests for direct unauthorized requests. | REPORTED PASS — user data isolation; direct-request cases covered by regression. |
 
 ## 5. Non-functional and deployment acceptance
 
 | ID | SRS trace | Check / expected result | Status |
 | --- | --- | --- | --- |
-| AT-15 | NFR-SEC-01–06; NFR-REL-01 | Verify password hashing, authorization, CSRF, cookie flags, session rotation, missing-secret rejection, debug disabled, HTTPS and request-size limit using appropriate isolated tests and browser inspection. | NOT RUN |
-| AT-16 | NFR-DATA-01–02 | Run SQLite integrity/migration regression and PostgreSQL tests on a disposable database; verify constraints and migration rollback. | PREVIOUS — local regression and all six PostgreSQL tests passed after #107; repeat on final release |
-| AT-17 | NFR-DATA-03 | Save test records; coordinate an authorized restart/redeploy with Aliaa; confirm records persist and backend configuration is documented. Verify backup/restore only in a separate test environment. | NOT RUN |
-| AT-18 | NFR-USE-01 | Desktop and mobile (~1280 px / 375 px) authentication, forms, navigation, calendar, validation and deletion confirmation remain usable. | NOT RUN |
-| AT-19 | NFR-PERF-01 | Agree representative workload and targets with team, measure dashboard and schedule generation; SRS proposed 2 s and 5 s respectively, not an agreed or measured result. | NOT RUN |
-| AT-20 | NFR-MAINT-01; NFR-CI-01; NFR-CD-01 | Verify final regression and CI/CD on release revision; inspect workflow gating. Any deliberate failing-test demonstration must be on a disposable non-main branch, with no production impact. | NOT RUN — earlier workflow green |
-| AT-21 | NFR-DEP-01 | Open https://smartstudyplanner.pythonanywhere.com over HTTPS; complete core flows with disposable accounts; confirm deployment revision with maintainer. | NOT RUN |
-| AT-22 | NFR-DOC-01 | Validate SRS, UML diagrams, Scrum records, milestones, README links and production guide against final implementation. | BLOCKED — outstanding documentation |
+| AT-15 | NFR-SEC-01–06; NFR-REL-01 | Verify password hashing, authorization, CSRF, cookie flags, session rotation, missing-secret rejection, debug disabled, HTTPS and request-size limit using appropriate isolated tests and browser inspection. | PARTIAL — security regression passed and production settings documented; comprehensive live cookie/header/request-limit inspection not independently recorded. |
+| AT-16 | NFR-DATA-01–02 | Run SQLite integrity/migration regression and PostgreSQL tests on a disposable database; verify constraints and migration rollback. | PASS — full local regression with SQLite fixtures and all six PostgreSQL integration tests enabled, no skipped or failed tests. |
+| AT-17 | NFR-DATA-03 | Save test records; coordinate an authorized restart/redeploy with Aliaa; confirm records persist and backend configuration is documented. Verify backup/restore only in a separate test environment. | PARTIAL — local restart and production reload persistence reported PASS; separate redeployment and backup-restore exercise not recorded. |
+| AT-18 | NFR-USE-01 | Desktop and mobile (~1280 px / 375 px) authentication, forms, navigation, calendar, validation and deletion confirmation remain usable. | PARTIAL — browser core workflows reported PASS; dedicated desktop/mobile viewport review not recorded. |
+| AT-19 | NFR-PERF-01 | Agree representative workload and targets with team, measure dashboard and schedule generation; SRS proposed 2 s and 5 s respectively, not an agreed or measured result. | NOT RUN — proposed workload/targets not benchmarked or confirmed as mandatory. |
+| AT-20 | NFR-MAINT-01; NFR-CI-01; NFR-CD-01 | Verify final regression and CI/CD on release revision; inspect workflow gating. Any deliberate failing-test demonstration must be on a disposable non-main branch, with no production impact. | PASS — final regression and main workflow succeeded; workflow gating configured; deliberate failure demonstration not performed. |
+| AT-21 | NFR-DEP-01 | Open https://smartstudyplanner.pythonanywhere.com over HTTPS; complete core flows with disposable accounts; confirm deployment revision with maintainer. | REPORTED PASS — HTTPS live smoke/login/course check and post-reload persistence; all core flows not repeated individually on production. |
+| AT-22 | NFR-DOC-01 | Validate SRS, UML diagrams, Scrum records, milestones, README links and production guide against final implementation. | PARTIAL — user stories, diagrams and deployment guide merged; README, Scrum and acceptance review pending; dated baseline discrepancies remain. |
 
 ## 6. Team delivery checklist
 
 | Gate | Current evidence / required follow-up |
 | --- | --- |
-| Ten planned team features and at least two per member | Verify #44, #45, #47, #48, #49, #50, #51, #52, #53, #54, #55 as applicable to the agreed feature list; #46 is supporting database work. Confirm exact official counting with team/course criteria. Availability and rescheduling remain open. |
-| Phase 1 defects | #43 remains open; record reproduction, fix and regression proof. |
-| Individual contributions | Check author/commit/PR history, distinct feature branches, atomic commits and peer reviews; gaps must be disclosed, not retroactively fabricated. |
-| GitHub Project backlog | Check board statuses against closed/open issues and outstanding dependencies. |
-| Technical documentation | Reconcile older SRS/diagrams with preferences, PostgreSQL, new availability/rescheduling and real deployment. #11, #12, #59–61, #75 remain open. |
-| Agile documentation | #65 ongoing; [PR #105](https://github.com/Anosss181/smart-study-planner/pull/105) was approved and merged; actual asynchronous acceptance discussion and repository progress are recorded, but team-wide records still needed. |
-| Final README | #76 draft PR #106; update after final integration and verify links and live URL. |
-| Student Developer Pack | Confirm required evidence with each member without publishing private account information. |
-| Demo | Rehearse register/login, academic records, availability, custom settings, schedule, rescheduling, progress/calendar, isolation and logout; prepare backup demonstration plan. |
+| At least two features per member | All ten candidate feature issues #44, #45, #48–#55 are closed, plus supporting #46/#47. Team assignments: Anas #44/#45/#47, Hamza #48/#49, Nour #50/#51, Merna #52/#53, Aliaa #54/#55. Verify against the instructor's exact counting rule. |
+| Phase 1 availability defect | #43 closed; local restart and persistence confirmed by [PR #122](https://github.com/Anosss181/smart-study-planner/pull/122) and [availability report](availability-persistence.md). Original evaluation failure was not reproduced and root cause remains unconfirmed. |
+| Individual contributions | Repository shows merged feature, documentation and test PRs by all five members. Detailed commit authorship, atomicity and peer-review audit remains a separate checklist. |
+| GitHub Project backlog | 53 of 56 repository issues closed at the tested baseline; #65, #76 and #77 remained open. Confirm the Project board matches issue status before milestone closure. |
+| Technical documentation | #11/#12, #59–61 and #75 closed and documents integrated. Review older SRS/milestones snapshots and structural diagrams against the final schema and features. |
+| Agile documentation | [PR #125](https://github.com/Anosss181/smart-study-planner/pull/125) records the team-confirmed 22 December final sprint review/retrospective and subsequent testing evidence. Review and merge pending at the reporting snapshot. |
+| Final README | [PR #106](https://github.com/Anosss181/smart-study-planner/pull/106) updated for integrated features, test evidence and verified URL; peer review and merge pending. |
+| Student Developer Pack | Confirm any course-required account evidence separately without publishing private account information. |
+| Demo | Final team meeting confirmed transition to acceptance and discussion preparation; rehearsal and exact discussion date not recorded. |
 
-## 7. Defects, risks and release blockers
+## 7. Defects, risks and residual checks
 
-- #43, #50, #51 and #52 remain open at the baseline. #69, #70 and #72 remain open for testing and integration.
-- Six PostgreSQL tests passed locally after the #107 fix (see Section 3.1). The current CI workflow does not provision a dedicated PostgreSQL test database. Repeat on the final revision with Python 3.13; local PostgreSQL coverage does not establish full backend parity or production persistence.
-- Live application behavior, actual production database backend, persistence after restart/redeployment and backup/restore are not independently confirmed in this record.
-- #75, #65, #76 and remaining UML/user-story work must be reconciled before final delivery.
-- PR #87 needs synchronization with the integrated application before merging its remaining scheduler tests.
+- Implementation and integration issues #43, #50–#52, #69, #70 and #72 are closed. Availability/exceptions, rescheduling and persistence were exercised in the final local regression and reported manual checks.
+- The original Phase 1 availability failure's root cause remains unconfirmed; no recurrence was reported in current tests.
+- All six PostgreSQL integration tests were included in the final successful local run. CI uses Python 3.13 without a PostgreSQL service; local PostgreSQL testing used Python 3.15.0.
+- The production reload check passed for the existing test course as reported by Aliaa and Anas. Separate redeployment retention, backup-restore, detailed production security review and full multi-account live acceptance are not independently verified here.
+- Dedicated mobile viewport and representative performance benchmark results are not recorded. The proposed performance thresholds must be confirmed before they are treated as mandatory.
+- SRS, milestones, structural diagrams, README and Scrum records require final consistency/review; verify the project board, contributions and any instructor-specific requirements.
+- No new failed case was reported during the final run. Record any discovered defect separately, with steps to reproduce, expected and observed behavior and a sanitized environment/revision reference.
 
-Add any newly discovered defect as a separate GitHub issue with steps, expected and actual behavior, environment, revision and sanitized evidence. Do not mark a blocked or unexecuted case as passed.
+## 8. Release-candidate decision
 
-## 8. Final release decision
+- Tested application revision: [`b33fba8`](https://github.com/Anosss181/smart-study-planner/commit/b33fba86cc0e8c3c12b0a91460c286404cd27cbc).
+- Final local regression: **423 passed, 51 subtests passed, 0 skipped, 0 failures; 43.34 seconds.**
+- Local manual checklist: **15/15 categories reported PASS** on 23 December 2026.
+- Live smoke and production reload persistence: **reported PASS**.
+- GitHub Actions: both test and deployment jobs succeeded for the tested revision.
+- Team handoff: final review/retrospective on 22 December 2026, confirmed by Anas.
+- Residual checks: see Sections 4–7; document further results or team/instructor-approved disposition before closing #77.
 
-- Release revision: Pending.
-- Final test totals and skipped reasons: Pending.
-- Live deployment and persistence evidence: Pending.
-- Outstanding defects and agreed disposition: Pending.
-- Team acceptance / demonstration date: Pending.
-
-**Verdict: NOT YET ACCEPTED.** Revisit after all mandatory requirements are verified; close #77 only after final results and team delivery evidence are recorded in a reviewed PR.
+**Verdict: FUNCTIONAL RELEASE CANDIDATE PASSED; FINAL acceptance sign-off pending.** The successful tests and reported live checks are release evidence, not a blanket assertion that all 22 detailed procedures or all mandatory course requirements have been independently verified. Close #77 after reviewed documentation and any required outstanding verification or agreed disposition.

@@ -1,184 +1,174 @@
+
 # Scheduling Logic Documentation
-
-
 
 ## 1. Overview
 
+The Smart Study Planner generates study sessions based on the authenticated user's lectures, exam deadlines, availability, and scheduling preferences.
 
+Phase 2 extends the scheduling workflow with:
+- User-specific schedule generation.
+- Multiple weekly availability slots.
+- Date-specific availability exceptions.
+- Configurable study session and break durations.
+- Smart rescheduling of incomplete sessions.
+- Preservation of completed sessions.
+- Exam deadline prioritization.
+- Prevention of past sessions and scheduling conflicts.
+- Reporting of unscheduled study time.
 
-The scheduling algorithm automatically generates study sessions based on lecture durations, upcoming exam deadlines, available study time, and existing study sessions.
+## 2. User-Specific Scheduling
 
+The `/schedule` route uses the authenticated user's ID to retrieve:
+- Lectures and exams.
+- Weekly availability.
+- Direct-date availability.
+- Date-specific availability exceptions.
+- Existing study sessions.
+- Study preferences.
 
+Database operations are scoped to the current user. When new sessions are saved, their lectures must belong to that same user.
 
-Its main goal is to distribute study time efficiently while avoiding scheduling conflicts and prioritizing lectures with earlier exams.
+## 3. Availability Preparation
 
+The `prepare_availability()` function builds the available time slots.
 
+### 3.1 Weekly Availability
 
-## 2. Session Duration
+The algorithm retrieves the user's recurring weekly availability rules and applies matching rules to each date in the scheduling range.
 
+Multiple availability slots can be used on the same day.
 
+### 3.2 Direct-Date Availability
 
-The default study session duration is 60 minutes.
+The algorithm also considers availability entered for specific dates, provided that:
+- The date is valid and within the scheduling range.
+- The end time is later than the start time.
+- The date does not have a date-specific exception.
+- The slot has not already expired.
 
+### 3.3 Date-Specific Exceptions
 
+Exceptions take priority over recurring weekly availability.
 
-The algorithm checks that the session duration is greater than zero. If an invalid duration is provided, it raises a `ValueError`.
+Supported exception types:
 
+- **Unavailable:** No availability is added for that date.
+- **Override:** The exception's time slots replace the recurring weekly availability for that date.
 
 
-## 3. Exam Deadline Prioritization
+When an exception exists, both direct-date availability and normal weekly availability are suppressed for that date.
 
+- An unavailable exception adds no availability.
+- An override exception adds only its own time slots, replacing the normal weekly availability.
 
 
-The algorithm identifies the nearest exam date for each subject.
+### 3.4 Scheduling Date Range and Past-Time Prevention
 
+The preparation process starts from the current date.
 
+The scheduling range extends to the latest valid exam date. If there are no valid exams, it uses a 30-day range.
 
-Pending lectures are sorted according to:
+Past dates are ignored. For the current date, availability starts no earlier than the current time. Expired slots are excluded.
 
-1. The nearest upcoming exam date.
+## 4. Scheduling Preferences
 
-2. Lecture ID when two lectures have the same exam deadline.
+The scheduler uses the authenticated user's saved preferences.
 
+### 4.1 Study Session Duration
 
+The default session duration is 60 minutes.
 
-Lectures belonging to subjects without exams are placed after lectures with known exam dates.
-
-
-
-## 4. Existing Study Time
-
-
-
-Before generating new sessions, the algorithm calculates how many minutes have already been scheduled for each lecture.
-
-
-
-This prevents the algorithm from scheduling more time than the lecture requires.
-
-
-
-Completed lectures are excluded from scheduling.
-
-
-
-## 5. Availability Preparation
-
-
-
-The algorithm processes the user's available study time slots.
-
-
-
-It performs the following operations:
-
-
-
-- Converts dates and times into appropriate date and datetime objects.
-
-- Ignores invalid time slots where the end time is not after the start time.
-
-- Sorts availability slots by date and start time.
-
-- Merges overlapping or directly connected slots on the same date.
-
-
-
-## 6. Conflict Prevention
-
-
-
-The algorithm checks existing study sessions against available time slots.
-
-
-
-It identifies occupied time intervals and removes them from availability.
-
-
-
-Only the remaining free time is used to generate new study sessions.
-
-
-
-This prevents newly generated sessions from overlapping with existing sessions.
-
-
-
-## 7. Study Session Allocation
-
-
-
-For each pending lecture, the algorithm calculates the remaining study time:
-
-
-
-`Remaining Time = Lecture Duration - Already Scheduled Minutes`
-
-
-
-It then allocates available time slots to that lecture.
-
-
+The allowed range is 15–180 minutes.
 
 Each generated session uses the minimum of:
+- Configured session duration.
+- Remaining lecture duration.
+- Available time in the current slot.
 
+### 4.2 Break Duration
 
+The default break duration is 10 minutes.
 
-- The default session duration (60 minutes).
+The allowed range is 0–60 minutes.
 
-- The lecture's remaining duration.
+Break time is respected between generated sessions and is also considered when removing occupied time from availability.
 
-- The available time in the current slot.
+Invalid session or break durations raise a `ValueError`.
 
+## 5. Exam Deadline Prioritization
 
+The scheduler identifies the nearest valid exam date for each subject.
 
-The algorithm also ensures that sessions are scheduled before the nearest exam date.
+Pending lectures are sorted by:
+1. Nearest exam date.
+2. Lecture ID when exam dates are equal.
 
+Lectures without a valid exam date are placed after lectures with known exam dates.
 
+A lecture is scheduled only in slots whose dates are before its nearest exam deadline.
 
-After generating a session, the available slot is updated so that the same time cannot be allocated again.
+## 6. Existing and Completed Sessions
 
+The schedule route retrieves the current user's existing study sessions and passes completed sessions to `generate_schedule()`.
 
+The scheduler:
+- Counts completed session minutes toward the lecture's already scheduled time.
+- Treats completed sessions as occupied time.
+- Does not include completed lectures among pending lectures.
 
-## 8. Insufficient Study Time
+This prevents completed work from being scheduled again.
 
+## 7. Availability Slot Processing and Conflict Prevention
 
+Before allocating sessions, the scheduler:
+1. Parses and validates availability dates and times.
+2. Ignores invalid or past slots.
+3. Adjusts current-day slots to start no earlier than the current time.
+4. Sorts slots by date and start time.
+5. Merges overlapping or directly connected slots on the same date.
+6. Removes time occupied by existing completed sessions, including the configured break duration.
 
-If the available time is not enough to complete a lecture, the algorithm records:
+Generated sessions advance the available slot by the session duration and required break.
 
+The scheduler also tracks the end of generated sessions on each date to respect breaks across different availability slots.
 
+These steps prevent newly generated sessions from overlapping with completed sessions or one another.
 
+## 8. Smart Rescheduling
+
+When the user requests schedule generation again, the route:
+1. Loads the user's latest lectures, exams, availability, exceptions, and preferences.
+2. Retrieves the user's existing study sessions.
+3. Passes completed sessions to the scheduler.
+4. Generates a new schedule using the latest data.
+5. Calls `replace_incomplete_study_sessions()` to replace the user's incomplete sessions.
+
+The database operation:
+- Deletes only incomplete sessions belonging to the current user.
+- Preserves completed sessions.
+- Inserts the newly generated sessions only for lectures owned by that user.
+- Uses a database transaction to keep the replacement operation consistent.
+- Rolls back the transaction if an error occurs.
+
+Repeated schedule generation therefore replaces previous incomplete sessions instead of accumulating duplicates.
+
+## 9. Insufficient Study Time
+
+If the available time before an exam deadline is insufficient to complete a lecture, the scheduler records:
 - The lecture ID.
-
 - The remaining study time in minutes.
 
+These records are returned in the `unscheduled` list.
 
+## 10. Algorithm Output
 
-These lectures are returned in the `unscheduled` list so the application can inform the user.
+`generate_schedule()` returns a dictionary containing:
 
+- `sessions`: Newly generated sessions, including lecture ID, study date, start time, and end time.
+- `unscheduled`: Lectures with remaining study time that could not be scheduled, including lecture ID and remaining minutes.
 
+## 11. Summary
 
-## 9. Algorithm Output
+The Phase 2 scheduling workflow combines user-specific availability, date-specific exceptions, configurable session and break durations, and exam deadline prioritization.
 
-
-
-The `generate_schedule()` function returns a dictionary containing two lists:
-
-
-
-- `sessions`: Newly generated study sessions, including lecture ID, study date, start time, and end time.
-
-- `unscheduled`: Lectures that still need study time, including lecture ID and remaining minutes.
-
-
-
-## 10. Summary
-
-
-
-The scheduling algorithm prioritizes lectures based on exam deadlines, considers existing study time, prepares available time slots, prevents scheduling conflicts, and divides study time into manageable sessions.
-
-
-
-If there is insufficient available time, the algorithm reports the remaining study time instead of silently ignoring incomplete lectures.
-
+It preserves completed sessions, replaces incomplete sessions during rescheduling, avoids past and occupied time slots, prevents newly generated overlaps, and reports any remaining unscheduled study time.

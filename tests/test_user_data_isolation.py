@@ -12,7 +12,9 @@ from database.operations import (
     get_lectures,
     get_exams,
     get_weekly_availability,
-    get_study_sessions
+    get_study_sessions,
+    add_availability_exception,
+    get_availability_exceptions
 )
 
 from services.auth_service import register_user
@@ -217,6 +219,54 @@ def test_weekly_availability_is_isolated(users):
 
     assert availability_b[0]["day"] == "Tuesday"
     assert availability_b[0]["start_time"] == "15:00"
+
+
+
+def test_availability_exceptions_are_isolated(users):
+
+    client_a, client_b, user_a, user_b = users
+
+    exception_date = "2026-12-25"
+
+    response_a = client_a.post(
+        "/availability-exceptions/add",
+        data={
+            "exception_date": exception_date,
+            "exception_type": "unavailable"
+        }
+    )
+
+    response_b = client_b.post(
+        "/availability-exceptions/add",
+        data={
+            "exception_date": exception_date,
+            "exception_type": "override",
+            "start_time": "09:00",
+            "end_time": "12:00"
+        }
+    )
+
+    assert response_a.status_code == 200
+    assert response_b.status_code == 200
+
+    exceptions_a = get_availability_exceptions(
+        user_id=user_a
+    )
+
+    exceptions_b = get_availability_exceptions(
+        user_id=user_b
+    )
+
+    assert len(exceptions_a) == 1
+    assert len(exceptions_b) == 1
+
+    assert exceptions_a[0]["exception_date"] == exception_date
+    assert exceptions_a[0]["exception_type"] == "unavailable"
+
+    assert exceptions_b[0]["exception_date"] == exception_date
+    assert exceptions_b[0]["exception_type"] == "override"
+    assert exceptions_b[0]["start_time"] == "09:00"
+    assert exceptions_b[0]["end_time"] == "12:00"
 
 
 @pytest.fixture

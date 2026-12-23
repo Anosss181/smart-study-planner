@@ -1,88 +1,112 @@
-
 # Smart Study Planner - UML Deployment Diagram
 
 ## 1. Deployment Overview
 
-The Smart Study Planner uses a local deployment architecture during Phase 1.
+The Smart Study Planner uses a cloud-based deployment architecture hosted on PythonAnywhere.
 
-All application components run on the user's computer. The user accesses the application through a web browser, while the Flask server processes requests and communicates with a local SQLite database.
+Users access the application through a web browser using the public application URL. PythonAnywhere hosts the Flask application and runs it through its WSGI configuration using Python 3.13.
 
-Public deployment is outside the current Phase 1 scope.
+The application stores its production data in an SQLite database located in the project's database directory.
+
+GitHub stores the source code, while GitHub Actions automates testing and deployment.
 
 ## 2. UML Deployment Diagram
 
 ```mermaid
 flowchart TB
-    subgraph DEVICE["User's Computer"]
-        subgraph BROWSER["Web Browser"]
-            UI["Smart Study Planner UI<br/>HTML, CSS, Bootstrap, JavaScript"]
-        end
+    USER["User"]
 
-        subgraph PYTHON["Python 3.13 Runtime Environment"]
+    subgraph CLIENT["Client Device"]
+        BROWSER["Web Browser"]
+        UI["Smart Study Planner UI<br/>HTML, CSS, Bootstrap, JavaScript"]
+        BROWSER --> UI
+    end
+
+    subgraph HOSTING["PythonAnywhere Hosting Environment"]
+        subgraph PYTHON["Python 3.13 Runtime"]
+            WSGI["WSGI Configuration"]
             FLASK["Flask Application<br/>app.py"]
             ROUTES["Flask Blueprints<br/>Courses, Lectures, Exams,<br/>Study Data, Schedule"]
-            SERVICES["Scheduler Service<br/>scheduler.py"]
-            OPS["Database Operations<br/>operations.py"]
+            SERVICES["Scheduler Service"]
+            OPS["Database Operations"]
+            
+            WSGI --> FLASK
+            FLASK --> ROUTES
+            ROUTES --> SERVICES
+            ROUTES --> OPS
+            SERVICES --> OPS
         end
 
-        subgraph STORAGE["Local Storage"]
-            DB[("SQLite Database<br/>study_planner.db")]
+        subgraph STORAGE["Persistent Storage"]
+            DB[("SQLite Database<br/>database/study_planner.db")]
         end
 
-        UI <-->|"HTTP - localhost:5000"| FLASK
-        FLASK --> ROUTES
-        ROUTES --> SERVICES
-        ROUTES --> OPS
-        SERVICES --> OPS
         OPS <-->|"SQL Queries"| DB
     end
 
-    subgraph EXTERNAL["External Development Environment"]
+    subgraph CICD["External Development Environment"]
         GITHUB["GitHub Repository"]
-        ACTIONS["GitHub Actions<br/>CI Workflow"]
+        ACTIONS["GitHub Actions<br/>Automated Tests and Deployment"]
         GITHUB --> ACTIONS
     end
 
-    GITHUB -.->|"Source Code Updates"| DEVICE
+    USER --> BROWSER
+    UI <-->|"HTTPS Requests"| WSGI
+    ACTIONS -.->|"Deploy Application Files"| HOSTING
 ```
 
 ## 3. Deployment Nodes
 
-### User's Computer
-The user's local machine hosts all application components during Phase 1.
+### Client Device
+The user's device runs a web browser used to access the Smart Study Planner.
 
 ### Web Browser
-Displays the application interface and sends HTTP requests to the Flask server.
+Displays the application interface and sends HTTPS requests to the hosted application.
 
-### Python Runtime Environment
-Runs Python 3.13 and hosts the Flask application, routes, and scheduling service.
+### PythonAnywhere Hosting Environment
+Hosts the production application and provides the Python runtime environment.
+
+### WSGI Configuration
+Connects the PythonAnywhere web application server to the Flask application through its WSGI configuration file.
 
 ### Flask Application
-The Flask server runs locally at `http://127.0.0.1:5000/` and handles application requests.
+Runs the application using Python 3.13 and handles incoming requests through Flask.
+
+### Flask Blueprints
+Organize application routes and functionality, including Courses, Lectures, Exams, Study Data, and Schedule.
+
+### Database Operations
+Handles database queries and communicates with the SQLite database.
 
 ### SQLite Database
-Stores courses, lectures, exams, availability, and study sessions in a local database file.
+Stores application data, including users, courses, lectures, exams, availability, and study sessions.
 
-### External Development Environment
-GitHub stores the project source code, while GitHub Actions runs automated CI checks on pushes and pull requests. Neither is part of the application's runtime deployment.
+The production database is located at:
+
+`/home/smartstudyplanner/smart-study-planner/database/study_planner.db`
+
+### GitHub and GitHub Actions
+GitHub stores the project source code. GitHub Actions automates testing and deployment to PythonAnywhere.
 
 ## 4. Deployment Characteristics
 
-- Deployment type: Local deployment.
-- Application server: Flask development server.
+- Deployment type: Cloud-based deployment.
+- Hosting provider: PythonAnywhere.
+- Application server interface: WSGI.
 - Runtime: Python 3.13.
-- Database: Local SQLite database.
-- Access: Localhost (`127.0.0.1:5000`).
-- Public hosting: Not included in Phase 1.
-- Authentication: Not implemented.
+- Framework: Flask.
+- Database: SQLite.
+- Database storage: Persistent project directory on PythonAnywhere.
+- Public application URL: https://smartstudyplanner.pythonanywhere.com
+- CI/CD: GitHub Actions.
+- Deployment target: PythonAnywhere.
 
 ## 5. Deployment Workflow
 
-1. The user starts the application using `python app.py`.
-2. Flask initializes the application and database.
-3. The user opens the application in a web browser.
-4. The browser sends requests to the local Flask server.
-5. Flask routes process requests and call the required services or database operations.
-6. SQLite stores and retrieves application data.
-7. Flask returns responses to the browser.
-
+1. Developers push code changes to the GitHub repository.
+2. GitHub Actions automatically runs the testing workflow.
+3. If the required checks pass on the main branch, the deployment workflow deploys the application files to PythonAnywhere.
+4. PythonAnywhere serves the application through its WSGI configuration.
+5. Users access the application through the public URL.
+6. Flask processes incoming requests and communicates with the SQLite database.
+7. The application returns responses to the user's browser.

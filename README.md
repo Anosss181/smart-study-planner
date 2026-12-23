@@ -7,9 +7,9 @@
 
 **Live application:** [Smart Study Planner on PythonAnywhere](https://smartstudyplanner.pythonanywhere.com)
 
-**Phase 2 status:** Integrated application and automated deployment are available; remaining availability, rescheduling, documentation and final acceptance work is tracked in the [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2).
+**Phase 2 status:** All assigned application features are integrated. Local regression, manual functional checks, the live smoke test and post-reload persistence checks passed as reported by the team leader. Final documentation review and acceptance are tracked in the [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2).
 
-Documentation baseline: 16 December 2026, application revision [`4f5cddd`](https://github.com/Anosss181/smart-study-planner/commit/4f5cddd652befe5921894b7e69fca4e01221565e).
+Documentation baseline: 23 December 2026, tested application revision [`b33fba8`](https://github.com/Anosss181/smart-study-planner/commit/b33fba86cc0e8c3c12b0a91460c286404cd27cbc).
 
 ## Project Overview
 
@@ -26,24 +26,21 @@ The scheduler prioritizes academic deadlines, allocates work within available ti
 | Courses | Add, view, edit and delete eligible courses; validate input and enforce course-code uniqueness per account. |
 | Lectures | Add, view, edit and delete eligible lectures; validate titles and durations and protect linked study sessions. |
 | Exams | Add, view, edit and delete exams; validate exam dates and use updated deadlines in schedule generation. |
-| Availability | Save date-specific study hours and recurring weekly availability; validate time ranges. |
-| Schedule generation | Prioritize upcoming exams, exclude past availability, avoid overlapping sessions, consider existing sessions and report unscheduled work. |
+| Availability | Save dated and recurring weekly availability, manage multiple non-overlapping slots on a day, and exclude or override recurring hours for a specific date. Validate ranges and overlaps. |
+| Schedule generation | Prioritize upcoming exams, exclude past availability, respect date exceptions and breaks, avoid overlaps and report unscheduled work. |
+| Smart rescheduling | Regenerate incomplete sessions using current inputs while preserving completed sessions, avoiding duplicates and protecting updates transactionally. |
 | Study preferences | Per-user study sessions of 15–180 minutes and breaks of 0–60 minutes; defaults of 60 and 10 minutes respectively. |
 | Weekly calendar | Display scheduled sessions for the selected week and navigate between weeks. |
 | Progress analytics | Track total, completed and remaining study time, session counts and course-level progress. |
 | Responsive interface | Shared navigation, forms, authentication pages and responsive layouts. |
 | Deployment | PythonAnywhere hosting, PostgreSQL support and a GitHub Actions test-and-deploy workflow. |
 
-## Remaining Phase 2 Work
+## Phase 2 Delivery Status
 
-The following items are not claimed as complete in this documentation baseline:
-
-- Availability defect verification ([#43](https://github.com/Anosss181/smart-study-planner/issues/43)), multiple weekly availability slots per day ([#50](https://github.com/Anosss181/smart-study-planner/issues/50)) and date-specific exceptions ([#51](https://github.com/Anosss181/smart-study-planner/issues/51)). Existing date-specific availability is not the same as an exception that overrides a recurring rule.
-- Smart rescheduling ([#52](https://github.com/Anosss181/smart-study-planner/issues/52)). Current generation considers existing sessions; automatic rebuilding after academic or availability changes is a separate feature.
-- Additional availability, scheduler and integration tests, updated behavioral diagrams, user stories and use cases.
-- Final deployment documentation, Scrum records, README completion and system acceptance testing.
-
-See the milestone and issue tracker for the current status. Update this section when the remaining work is integrated and verified.
+- Multiple availability slots and overlap validation ([#50](https://github.com/Anosss181/smart-study-planner/issues/50)), date exceptions ([#51](https://github.com/Anosss181/smart-study-planner/issues/51)) and smart rescheduling ([#52](https://github.com/Anosss181/smart-study-planner/issues/52)) are integrated.
+- Availability saving and restart regression coverage are documented in [availability persistence](docs/availability-persistence.md). The original Phase 1 failure's root cause was not confirmed; current behavior and regression coverage were verified.
+- User stories, use case, sequence and activity diagrams, updated scheduling flowchart, and deployment guide are available under `docs/`.
+- Final Scrum records, documentation reconciliation and sign-off remain tracked in [#65](https://github.com/Anosss181/smart-study-planner/issues/65), [#76](https://github.com/Anosss181/smart-study-planner/issues/76) and [#77](https://github.com/Anosss181/smart-study-planner/issues/77).
 
 ## Technology Stack
 
@@ -69,7 +66,7 @@ See the milestone and issue tracker for the current status. Update this section 
 | Merna | [MerIAmrR13](https://github.com/MerIAmrR13) | Custom session settings, smart rescheduling, scheduler and integration tests, behavioral diagrams. |
 | Aliaa | [aliaa619](https://github.com/aliaa619) | Analytics, calendar, responsive UI, architecture, deployment diagrams, dashboard tests, CI/CD, hosting and deployment documentation. |
 
-Responsibilities reflect backlog assignments, not a claim that every assigned item has been completed.
+Responsibilities reflect the project's assigned work. All ten required Phase 2 feature issues (#44, #45, #48–#55) and the supporting data-isolation issue #47 are closed; final release sign-off remains separate.
 
 ## Architecture and Project Structure
 
@@ -113,7 +110,7 @@ smart-study-planner/
 
 ## Database Design and Security
 
-Both supported database schemas define eight main tables:
+Both supported database schemas define nine main tables:
 
 | Table | Purpose / ownership |
 | --- | --- |
@@ -123,7 +120,8 @@ Both supported database schemas define eight main tables:
 | `lectures` | Lectures belonging to a course. |
 | `exams` | Exam deadlines belonging to a course. |
 | `availability` | User-owned date-specific availability. |
-| `weekly_availability` | User-owned recurring availability. |
+| `weekly_availability` | User-owned recurring availability, including multiple slots per day. |
+| `availability_exceptions` | User-owned date-specific exclusion or override of recurring hours. |
 | `study_sessions` | Scheduled study sessions belonging to lectures. |
 
 Course ownership determines access to associated lectures, exams and study sessions. Foreign keys, constraints and user-scoped queries protect relationships and data access. Account email addresses are normalized before registration and login.
@@ -133,9 +131,9 @@ Course ownership determines access to associated lectures, exams and study sessi
 - Session cookies use HttpOnly and SameSite=Lax. Secure cookies are enabled when `APP_ENV=production`.
 - The configured permanent session lifetime is eight hours. Debug mode is disabled by default.
 
-SQLite is the default backend; setting `DATABASE_URL` selects PostgreSQL. SQLite schema version 2 includes user preferences and migration from version 1. A populated legacy Phase 1 database requires an explicit owner for migration; back up old databases and do not assign legacy data to an arbitrary account. PostgreSQL initialization uses its separate schema and backfills missing preferences. These are distinct initialization/migration paths, not an automatic SQLite-to-PostgreSQL data transfer.
+SQLite is the default backend; setting `DATABASE_URL` selects PostgreSQL. SQLite schema version 3 includes user preferences and availability exceptions; the database module migrates supported earlier schemas. A populated legacy Phase 1 database requires an explicit owner for migration; back up old databases and do not assign legacy data to an arbitrary account. PostgreSQL initialization uses its separate schema and backfills missing preferences. These are distinct initialization/migration paths, not an automatic SQLite-to-PostgreSQL data transfer.
 
-Production database credentials, session secrets and private data must never be committed. The deployed backend configuration and persistence should be confirmed during production acceptance testing.
+Production database credentials, session secrets and private data must never be committed. The [deployment guide](docs/DEPLOYMENT.md) identifies SQLite as the hosted backend. Anas reported that previously saved course data remained available after a PythonAnywhere application reload performed by Aliaa on 23 December 2026. Backup restoration and full infrastructure auditing were not performed in this check.
 
 ## Local Installation and Setup
 
@@ -215,10 +213,10 @@ Open [http://127.0.0.1:5000/](http://127.0.0.1:5000/). The application also init
 
 1. Register a personal account and log in.
 2. Add courses, lectures and upcoming exams.
-3. Save recurring weekly availability or date-specific study hours.
+3. Save recurring weekly availability or dated study hours; add multiple non-overlapping slots and date exceptions as needed.
 4. Open Settings to choose study-session and break durations.
 5. Generate a study schedule and inspect the weekly calendar.
-6. Mark study sessions as completed and monitor dashboard analytics.
+6. Mark study sessions as completed and monitor dashboard analytics. Regenerate the schedule when inputs change; completed sessions are preserved.
 7. Update academic data as needed and log out when finished.
 
 ## Automated Testing
@@ -240,17 +238,23 @@ Selected modules:
 | [`test_database.py`](tests/test_database.py), [`test_migration.py`](tests/test_migration.py) | Database constraints and SQLite migration |
 | [`test_postgresql.py`](tests/test_postgresql.py) | PostgreSQL connectivity, schema, preferences and constraints |
 | [`test_academic_integration.py`](tests/test_academic_integration.py), [`test_study_data.py`](tests/test_study_data.py) | Academic data and availability integration |
+| [`test_availability_regression.py`](tests/test_availability_regression.py), [`test_availability_restart.py`](tests/test_availability_restart.py), [`test_weekly_slot_clear.py`](tests/test_weekly_slot_clear.py) | Multiple slots, exceptions, persistence across processes and clearing weekly availability |
 | [`test_scheduler.py`](tests/test_scheduler.py), [`test_schedule_integration.py`](tests/test_schedule_integration.py), [`test_settings.py`](tests/test_settings.py) | Scheduling, duration, breaks and saved preferences |
 | [`test_dashboard.py`](tests/test_dashboard.py) | Dashboard and progress tracking |
 
-### Verified regression baseline
+### Verified regression and acceptance evidence
 
-- Application baseline: `4f5cddd` (merged [PR #104](https://github.com/Anosss181/smart-study-planner/pull/104)).
-- Local regression reported on 16 December 2026 during the documentation follow-up: **375 passed, 6 skipped, 50 subtests passed** in 57.56 seconds; no failures.
-- All six skipped cases are from `test_postgresql.py` because `TEST_DATABASE_URL` was not configured.
-- The [baseline main workflow](https://github.com/Anosss181/smart-study-planner/actions/runs/49582883402) completed both test and deployment jobs successfully.
+| Check | Result |
+| --- | --- |
+| Tested application revision | [`b33fba8`](https://github.com/Anosss181/smart-study-planner/commit/b33fba86cc0e8c3c12b0a91460c286404cd27cbc) |
+| Local regression, 23 December 2026 | **423 passed, 51 subtests passed, 0 skipped, 0 failures** in 43.34 seconds |
+| Local environment | Windows; Python 3.15.0; isolated SQLite fixtures and dedicated PostgreSQL 17 test database |
+| Local manual testing | 15/15 reported categories passed (Anas); includes availability overlaps, both exception types, rescheduling and local restart persistence |
+| CI/CD on current application revision | [Workflow run #209](https://github.com/Anosss181/smart-study-planner/actions/runs/51208281523): test and deployment jobs succeeded; CI uses Python 3.13 |
+| Live smoke test | Registration, login and course data persistence between logins reported successful |
+| Production reload persistence | Existing test course data remained available after authorized PythonAnywhere reload (Aliaa reloaded; Anas verified) |
 
-These results describe a dated baseline, not the final acceptance result or proof of full PostgreSQL coverage.
+Local results are based on terminal output and the team leader's reported browser checks. CI does not configure a PostgreSQL service, and a local Python 3.13 PostgreSQL run was not performed. The manual categories are not equivalent to individual verification of every SRS subcriterion; the detailed [acceptance report PR #109](https://github.com/Anosss181/smart-study-planner/pull/109) records coverage and remaining checks.
 
 ### PostgreSQL integration tests
 
@@ -279,7 +283,7 @@ The [deployment script](.github/scripts/deploy.py) excludes local database files
 
 Hosted application: <https://smartstudyplanner.pythonanywhere.com>
 
-A successful deployment job is not a replacement for online functional tests, multi-account isolation checks and database persistence verification after reloads.
+The main workflow succeeded for the tested revision, and the reported live smoke and post-reload persistence checks provide separate operational evidence. A successful deployment job alone does not establish all production security, performance or recovery criteria.
 
 [View GitHub Actions](https://github.com/Anosss181/smart-study-planner/actions)
 
@@ -290,13 +294,15 @@ A successful deployment job is not a replacement for online functional tests, mu
 | Software Requirements Specification | [SRS](docs/SRS.md) |
 | Database design | [ER diagram](docs/database-erd.md) |
 | UML class model | [Class diagram](docs/class-diagram.md) |
-| Scheduling behavior | [Sequence diagram](docs/scheduling-sequence-diagram.md) · [Flowchart](docs/scheduling-flowchart.md) · [Scheduling logic](docs/scheduling-logic.md) |
+| User requirements | [User stories](docs/user-stories.md) · [Use case diagram](docs/use-case-diagram.md) |
+| Scheduling and system behavior | [Phase 2 sequence diagrams](docs/phase2-sequence-diagrams.md) · [Activity diagrams](docs/activity-diagrams.md) · [Flowchart](docs/scheduling-flowchart.md) · [Scheduling logic](docs/scheduling-logic.md) |
+| Availability | [Persistence verification](docs/availability-persistence.md) |
 | System architecture | [Architecture diagram](docs/system-architecture.md) |
 | Deployment architecture | [Deployment diagram](docs/uml-deployment-diagram.md) |
 | DevOps | [CI/CD documentation](docs/ci-cd-workflow.md) · [Deployment guide](docs/DEPLOYMENT.md) |
 | Agile planning | [Milestones and sprint goals](docs/milestones.md) · [Scrum records](docs/scrum/README.md) |
 
-Some diagrams and deployment documents describe earlier baselines and require updates to reflect the latest authentication, database and scheduling changes. Use the current source code and workflow as the implementation reference while those updates are in progress. Pending use case and activity diagrams will be linked once their files are integrated.
+The links above were checked against the integrated repository. Earlier diagrams and dated planning documents may contain historical baseline descriptions; the current source, updated feature diagrams and acceptance evidence are authoritative for implementation status.
 
 ## Project Management and Contribution Workflow
 
@@ -307,7 +313,7 @@ Some diagrams and deployment documents describe earlier baselines and require up
 
 Work is assigned through issues, with focused branches such as `feature/*`, `fix/*`, `test/*`, `docs/*` and `devops/*`. Use focused atomic commits, run local tests, link the related issue in a pull request, obtain peer review and confirm CI results before merging. Keep the project board and Scrum records updated with actual progress, decisions and blockers.
 
-Phase 1 delivered the core academic planning application. Phase 2 extends it with authenticated multi-user operation, enhanced scheduling and analytics, engineering documentation, testing and automated deployment. Final delivery is subject to integration of outstanding features and completion of [system acceptance testing (#77)](https://github.com/Anosss181/smart-study-planner/issues/77).
+Phase 1 delivered the core academic planning application. Phase 2 extends it with authenticated multi-user operation, enhanced scheduling and analytics, engineering documentation, testing and automated deployment. The application features are integrated; final delivery is subject to review of the documentation and completion or explicit disposition of remaining [system acceptance testing (#77)](https://github.com/Anosss181/smart-study-planner/issues/77) criteria.
 
 ---
 

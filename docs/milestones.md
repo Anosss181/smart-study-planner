@@ -53,6 +53,17 @@ During the Phase 1 evaluation, saving or displaying study availability did not w
 
 Phase 2 also addresses the requested individual accounts and login/password functionality through #44–#47. User stories and use case documentation (#11, #12) are carried into Phase 2.
 
+### 3.4 Availability follow-up
+
+Local SQLite verification confirmed that multiple weekly slots survive reload
+and a new application process. See [the Phase 1 follow-up](availability-persistence.md)
+for the test procedure and remaining deployment checks. The original Phase 1
+failure's root cause remains unconfirmed. Review the evidence before closing
+[#43](https://github.com/Anosss181/smart-study-planner/issues/43).
+
+User stories and use cases are recorded in [User Stories](user-stories.md) and
+the [Use Case Diagram](use-case-diagram.md) for issues #11 and #12.
+
 ## 4. Phase 2 — Comprehensive engineering, agile and DevOps
 
 ### 4.1 Objectives and expected deliverables

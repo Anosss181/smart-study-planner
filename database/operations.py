@@ -658,6 +658,83 @@ def get_weekly_availability(*, user_id):
     )
 
 
+def add_availability_exception(
+    exception_date,
+    exception_type,
+    start_time=None,
+    end_time=None,
+    *,
+    user_id
+):
+    validate_user_id(user_id)
+
+    return execute_write(
+        """INSERT INTO availability_exceptions
+           (
+               user_id,
+               exception_date,
+               exception_type,
+               start_time,
+               end_time
+           )
+           VALUES (?, ?, ?, ?, ?)""",
+        (
+            user_id,
+            exception_date,
+            exception_type,
+            start_time,
+            end_time
+        )
+    )
+
+
+def get_availability_exceptions(*, user_id):
+    validate_user_id(user_id)
+
+    return execute_read(
+        """SELECT * FROM availability_exceptions
+           WHERE user_id = ?
+           ORDER BY exception_date""",
+        (user_id,)
+    )
+
+
+def update_availability_exception(
+    exception_id,
+    exception_type,
+    start_time=None,
+    end_time=None,
+    *,
+    user_id
+):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """UPDATE availability_exceptions
+           SET exception_type = ?,
+               start_time = ?,
+               end_time = ?
+           WHERE id = ? AND user_id = ?""",
+        (
+            exception_type,
+            start_time,
+            end_time,
+            exception_id,
+            user_id
+        )
+    )
+
+
+def delete_availability_exception(exception_id, *, user_id):
+    validate_user_id(user_id)
+
+    return execute_update(
+        """DELETE FROM availability_exceptions
+           WHERE id = ? AND user_id = ?""",
+        (exception_id, user_id)
+    )
+
+
 # =========================
 # Study Session Management
 # =========================
@@ -742,6 +819,111 @@ def delete_study_session(session_id, *, user_id):
                )""",
         (session_id, user_id)
     )
+
+
+def replace_incomplete_study_sessions(sessions, *, user_id):
+    validate_user_id(user_id)
+
+    if not isinstance(sessions, list):
+        raise ValueError("Sessions must be provided as a list.")
+
+    with closing(get_connection()) as conn:
+        if getattr(conn, "is_postgres", False):
+            with conn:
+                conn.execute(
+                    """DELETE FROM study_sessions
+                       WHERE is_completed = 0
+                         AND lecture_id IN (
+                             SELECT lectures.id
+                             FROM lectures
+                             JOIN subjects
+                                 ON lectures.subject_id = subjects.id
+                             WHERE subjects.user_id = ?
+                         )""",
+                    (user_id,)
+                )
+
+                inserted_count = 0
+
+                for session in sessions:
+                    cursor = conn.execute(
+                        """INSERT INTO study_sessions
+                            (lecture_id, study_date, start_time, end_time)
+                           SELECT lectures.id, ?, ?, ?
+                           FROM lectures
+                           JOIN subjects
+                               ON lectures.subject_id = subjects.id
+                           WHERE lectures.id = ?
+                             AND subjects.user_id = ?
+                           RETURNING id""",
+                        (
+                            session["study_date"],
+                            session["start_time"],
+                            session["end_time"],
+                            session["lecture_id"],
+                            user_id
+                        )
+                    )
+
+                    if cursor.fetchone() is None:
+                        raise ValueError(
+                            "Lecture not found or access denied."
+                        )
+
+                    inserted_count += 1
+
+                return inserted_count
+
+        conn.execute("BEGIN IMMEDIATE")
+
+        try:
+            conn.execute(
+                """DELETE FROM study_sessions
+                   WHERE is_completed = 0
+                     AND lecture_id IN (
+                         SELECT lectures.id
+                         FROM lectures
+                         JOIN subjects
+                             ON lectures.subject_id = subjects.id
+                         WHERE subjects.user_id = ?
+                     )""",
+                (user_id,)
+            )
+
+            inserted_count = 0
+
+            for session in sessions:
+                cursor = conn.execute(
+                    """INSERT INTO study_sessions
+                        (lecture_id, study_date, start_time, end_time)
+                       SELECT lectures.id, ?, ?, ?
+                       FROM lectures
+                       JOIN subjects
+                           ON lectures.subject_id = subjects.id
+                       WHERE lectures.id = ?
+                         AND subjects.user_id = ?""",
+                    (
+                        session["study_date"],
+                        session["start_time"],
+                        session["end_time"],
+                        session["lecture_id"],
+                        user_id
+                    )
+                )
+
+                if cursor.rowcount != 1:
+                    raise ValueError(
+                        "Lecture not found or access denied."
+                    )
+
+                inserted_count += 1
+
+            conn.commit()
+            return inserted_count
+
+        except Exception:
+            conn.rollback()
+            raise
 
 
 # =========================

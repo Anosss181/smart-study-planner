@@ -19,7 +19,7 @@ POSTGRES_SCHEMA_PATH = (
     Path(__file__).resolve().parent / "schema_postgresql.sql"
 )
 
-SCHEMA_VERSION = 2
+SCHEMA_VERSION = 3
 
 LEGACY_TABLES = (
     "subjects",
@@ -326,6 +326,13 @@ def migrate_v1_to_v2(conn):
     verify_database(conn)
 
 
+def migrate_v2_to_v3(conn):
+    # Create new schema objects, including availability exceptions.
+    apply_schema(conn)
+
+    verify_database(conn)
+
+
 def init_db(legacy_owner=None):
     if os.environ.get("DATABASE_URL"):
         return init_postgres_db()
@@ -371,6 +378,17 @@ def init_db(legacy_owner=None):
 
             migrate_v1_to_v2(conn)
 
+            conn.execute("PRAGMA user_version = 2")
+
+            migrate_v2_to_v3(conn)
+
+            conn.execute(
+                f"PRAGMA user_version = {SCHEMA_VERSION}"
+            )
+
+        elif version == 2:
+            migrate_v2_to_v3(conn)
+
             conn.execute(
                 f"PRAGMA user_version = {SCHEMA_VERSION}"
             )
@@ -378,9 +396,8 @@ def init_db(legacy_owner=None):
         elif version == SCHEMA_VERSION:
             expected_tables = (
                 set(LEGACY_TABLES)
-                | {"users", "user_preferences"}
+                | {"users", "user_preferences", "availability_exceptions"}
             )
-
             if not expected_tables.issubset(tables):
                 raise RuntimeError(
                     "Required database tables are missing."
@@ -433,7 +450,8 @@ def init_postgres_db():
                 "exams",
                 "availability",
                 "study_sessions",
-                "weekly_availability"
+                "weekly_availability",
+                "availability_exceptions"
             }
 
             missing_tables = expected_tables - existing_tables

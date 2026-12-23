@@ -66,45 +66,61 @@ def tracked_files():
     return files
 
 
+
 def upload_files():
     for path in tracked_files():
         relative = path.relative_to(PROJECT)
-        destination = f"{REMOTE_DIR}/{relative.as_posix()}"
+        destination = f"{REMOTE_DIR}/{relative}"
 
         for attempt in range(5):
-            # Stay below PythonAnywhere's API rate limit.
             time.sleep(1.6)
 
-            with path.open("rb") as file:
-                response = requests.post(
-                    f"{BASE_URL}/files/path{destination}",
-                    headers=HEADERS,
-                    files={"content": file},
-                    timeout=60,
-                )
+            try:
+                with path.open("rb") as file:
+                    response = requests.post(
+                        f"{BASE_URL}/files/path{destination}",
+                        headers=HEADERS,
+                        files={"content": file},
+                        timeout=60,
+                    )
 
-            if response.status_code != 429:
+                if response.status_code == 429:
+                    if attempt == 4:
+                        response.raise_for_status()
+
+                    retry_after = response.headers.get("Retry-After")
+
+                    try:
+                        wait = (
+                            float(retry_after)
+                            if retry_after
+                            else 5 * (2 ** attempt)
+                        )
+                    except ValueError:
+                        wait = 5 * (2 ** attempt)
+
+                    wait = min(wait, 120)
+                    print(f"Rate limited. Retrying in {wait} seconds...")
+                    time.sleep(wait)
+                    continue
+
                 response.raise_for_status()
                 print(f"Uploaded: {relative}")
                 break
 
-            if attempt == 4:
-                response.raise_for_status()
+            except (requests.exceptions.ConnectionError,
+                    requests.exceptions.Timeout) as error:
 
-            retry_after = response.headers.get("Retry-After")
+                if attempt == 4:
+                    raise
 
-            try:
-                wait = (
-                    float(retry_after)
-                    if retry_after
-                    else 5 * (2 ** attempt)
+                wait = min(5 * (2 ** attempt), 120)
+                print(
+                    f"Connection error: {error}. "
+                    f"Retrying in {wait} seconds..."
                 )
-            except ValueError:
-                wait = 5 * (2 ** attempt)
+                time.sleep(wait)
 
-            wait = min(wait, 120)
-            print(f"Rate limited. Retrying in {wait} seconds...")
-            time.sleep(wait)
 
 
 def reload_website():

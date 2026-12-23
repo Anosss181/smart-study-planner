@@ -126,6 +126,42 @@ CREATE TABLE IF NOT EXISTS weekly_availability (
 
 
 -- =========================
+-- Availability Exceptions
+-- =========================
+
+CREATE TABLE IF NOT EXISTS availability_exceptions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    user_id INTEGER NOT NULL,
+    exception_date TEXT NOT NULL,
+    exception_type TEXT NOT NULL,
+    start_time TEXT,
+    end_time TEXT,
+
+    CHECK (
+        exception_type IN ('unavailable', 'override')
+    ),
+
+    CHECK (
+        (
+            exception_type = 'unavailable'
+            AND start_time IS NULL
+            AND end_time IS NULL
+        )
+        OR
+        (
+            exception_type = 'override'
+            AND start_time IS NOT NULL
+            AND end_time IS NOT NULL
+            AND end_time > start_time
+        )
+    ),
+
+    UNIQUE (user_id, exception_date),
+    FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+
+-- =========================
 -- Database Indexes
 -- =========================
 

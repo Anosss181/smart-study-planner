@@ -2,14 +2,16 @@
 from datetime import date, datetime, timedelta
 
 from flask import Blueprint, render_template, request, g
+
 from database.operations import (
     get_lectures,
     get_upcoming_exams,
     get_availability,
     get_weekly_availability,
     get_study_sessions,
-    add_study_session,
-    get_user_preferences
+    replace_incomplete_study_sessions,
+    get_user_preferences,
+    get_availability_exceptions,
 )
 
 from services.scheduler import generate_schedule
@@ -18,11 +20,18 @@ from services.scheduler import generate_schedule
 schedule_bp = Blueprint("schedule", __name__)
 
 
+
 def prepare_availability(exams, *, user_id):
     now = datetime.now()
     today = now.date()
 
     weekly_rules = get_weekly_availability(user_id=user_id)
+    exceptions = get_availability_exceptions(user_id=user_id)
+
+    exceptions_by_date = {
+        item["exception_date"]: item
+        for item in exceptions
+    }
 
     valid_exam_dates = []
 
@@ -41,6 +50,7 @@ def prepare_availability(exams, *, user_id):
 
     availability = []
 
+    # Direct-date availability
     for item in get_availability(user_id=user_id):
         try:
             study_date = date.fromisoformat(item["study_date"])
@@ -57,6 +67,11 @@ def prepare_availability(exams, *, user_id):
             continue
 
         if study_date < today or study_date > end_date:
+            continue
+
+        exception = exceptions_by_date.get(study_date.isoformat())
+
+        if exception:
             continue
 
         if end_time <= start_time:
@@ -78,10 +93,53 @@ def prepare_availability(exams, *, user_id):
             "end_time": end_time.strftime("%H:%M")
         })
 
+    # Weekly availability
     current_day = today
 
     while current_day <= end_date:
         day_name = current_day.strftime("%A")
+        current_date = current_day.isoformat()
+
+        exception = exceptions_by_date.get(current_date)
+
+        if exception:
+            if exception["exception_type"] == "override":
+                try:
+                    start_time = datetime.strptime(
+                        exception["start_time"], "%H:%M"
+                    ).time()
+
+                    end_time = datetime.strptime(
+                        exception["end_time"], "%H:%M"
+                    ).time()
+
+                    if end_time > start_time:
+                        if current_day == today:
+                            if end_time > now.time():
+                                if start_time < now.time():
+                                    start_time = now.time().replace(
+                                        second=0,
+                                        microsecond=0
+                                    )
+
+                                availability.append({
+                                    "study_date": current_date,
+                                    "start_time": start_time.strftime("%H:%M"),
+                                    "end_time": end_time.strftime("%H:%M")
+                                })
+
+                        else:
+                            availability.append({
+                                "study_date": current_date,
+                                "start_time": start_time.strftime("%H:%M"),
+                                "end_time": end_time.strftime("%H:%M")
+                            })
+
+                except (ValueError, TypeError):
+                    pass
+
+            current_day += timedelta(days=1)
+            continue
 
         for rule in weekly_rules:
             if rule["day"] != day_name:
@@ -113,7 +171,7 @@ def prepare_availability(exams, *, user_id):
                     )
 
             availability.append({
-                "study_date": current_day.isoformat(),
+                "study_date": current_date,
                 "start_time": start_time.strftime("%H:%M"),
                 "end_time": end_time.strftime("%H:%M")
             })
@@ -128,43 +186,45 @@ def show_schedule():
 
     user_id = g.user["id"]
     preferences = get_user_preferences(user_id=user_id)
+
     unscheduled = []
     generated_count = 0
 
     if request.method == "POST":
 
-        exams = get_upcoming_exams(
-            user_id=user_id
-        )
+        exams = get_upcoming_exams(user_id=user_id)
 
         prepared_availability = prepare_availability(
             exams,
             user_id=user_id
         )
 
+        all_existing_sessions = get_study_sessions(
+            user_id=user_id
+        )
+
+        completed_sessions = [
+            session
+            for session in all_existing_sessions
+            if session["is_completed"]
+        ]
+
         result = generate_schedule(
             lectures=get_lectures(user_id=user_id),
             exams=exams,
             availability=prepared_availability,
-            existing_sessions=get_study_sessions(
-                user_id=user_id
-            ),
+            existing_sessions=completed_sessions,
             session_minutes=preferences["session_duration"],
             break_minutes=preferences["break_duration"]
         )
 
-        for session in result["sessions"]:
-            add_study_session(
-                session["lecture_id"],
-                session["study_date"],
-                session["start_time"],
-                session["end_time"],
-                user_id=user_id
-            )
+        generated_count = replace_incomplete_study_sessions(
+            result["sessions"],
+            user_id=user_id
+        )
 
-        generated_count = len(result["sessions"])
         unscheduled = result["unscheduled"]
-   
+
     # Get the selected week
     selected_week = request.args.get("week_start")
 

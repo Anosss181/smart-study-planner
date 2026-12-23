@@ -83,9 +83,8 @@ sequenceDiagram
             end
         end
     end
-``
-
 ```
+
 ## 2. User Login and Logout
 
 This diagram illustrates user authentication, session creation, CSRF protection, and logout.
@@ -162,9 +161,8 @@ sequenceDiagram
             Browser-->>User: Display login page
         end
     end
-``
-
 ```
+
 ## 3. Course Management
 
 This diagram illustrates viewing, creating, editing, and deleting courses, including input validation, user ownership checks, database constraints, and error handling.
@@ -290,9 +288,8 @@ sequenceDiagram
             Route-->>Browser: Render courses page with HTTP 400 dependency error
         end
     end
-``
-
 ```
+
 ## 4. Lecture Management
 
 This diagram illustrates lecture listing, creation, retrieval, editing, completion, and deletion through the JSON API and HTML forms, including authentication, CSRF protection, ownership checks, validation, and linked study session handling.
@@ -328,7 +325,7 @@ sequenceDiagram
         Route-->>Browser: Return HTTP 401 or HTTP 400
     else Request identity checks pass
         Route->>Route: Parse JSON and validate required fields
-        Note over Route: subject_id and duration must be positive integers; title must be non-empty
+        Note over Route: subject_id and duration must be positive integers, title must be non-empty
 
         alt Request data is invalid
             Route-->>Browser: Return HTTP 400 validation error
@@ -416,7 +413,7 @@ sequenceDiagram
     Route->>Route: Validate authentication and CSRF token
     Route->>Operations: delete_lecture(lecture_id, user_id)
     Operations->>DB: Begin transaction and lock owned lecture
-    Note over DB: SQLite uses BEGIN IMMEDIATE; PostgreSQL locks the lecture row
+    Note over DB: SQLite uses BEGIN IMMEDIATE, PostgreSQL locks the lecture row
 
     alt Lecture does not exist or is not owned by user
         DB-->>Operations: Return no matching lecture
@@ -553,7 +550,7 @@ sequenceDiagram
     Route->>Route: Validate CSRF token
     Route->>Route: Parse JSON and validate subject_id, title and exam_date
 
-    Note over Route: subject_id must be a positive integer; title must be non-empty; date must be valid YYYY-MM-DD.
+    Note over Route: subject_id must be a positive integer, title must be non-empty, date must be valid YYYY-MM-DD.
 
     alt Invalid JSON or input data
         Route-->>Browser: Return HTTP 400 validation error
@@ -702,7 +699,7 @@ sequenceDiagram
         end
     end
 
-    Note over Route,Browser: Invalid or missing input and database constraint violations are handled with HTTP 400 responses; unauthenticated requests receive HTTP 401.
+    Note over Route,Browser: Invalid or missing input and database constraint violations are handled with HTTP 400 responses, unauthenticated requests receive HTTP 401.
 ```
 
 ## 6. Availability Management
@@ -1301,7 +1298,7 @@ sequenceDiagram
     participant DB as Database
 
     Note over User,DB: Updated exams, availability, exceptions, or study preferences must be saved before requesting rescheduling.
-    Note over User,Route: Rescheduling uses POST /schedule; there is no separate reschedule endpoint.
+    Note over User,Route: Rescheduling uses POST /schedule, there is no separate reschedule endpoint.
 
     User->>Browser: Request schedule regeneration
     Browser->>Guard: POST /schedule with CSRF token

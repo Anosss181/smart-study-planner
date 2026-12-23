@@ -4,11 +4,11 @@
 |---|---|
 | Project | Smart Study Planner |
 | Phase | Phase 2 — Comprehensive Engineering, Agile & DevOps |
-| Version | 1.0 (submitted for review) |
-| Date | 2026-12-13 |
+| Version | 1.1 (final implementation update) |
+| Date | 2026-12-23 |
 | Document owner | Anas — Team Leader |
 | Related issue | [#56](https://github.com/Anosss181/smart-study-planner/issues/56) |
-| Verified implementation baseline | [`d0f8daa`](https://github.com/Anosss181/smart-study-planner/commit/d0f8daaa8c642895769713bb4462b0a6f18b96af), following [PR #97](https://github.com/Anosss181/smart-study-planner/pull/97) |
+| Historical implementation baseline | [`d0f8daa`](https://github.com/Anosss181/smart-study-planner/commit/d0f8daaa8c642895769713bb4462b0a6f18b96af), following [PR #97](https://github.com/Anosss181/smart-study-planner/pull/97) |
 
 ## 1. Introduction
 
@@ -66,7 +66,7 @@ The application uses Python, Flask, Jinja2, HTML, CSS, Bootstrap, JavaScript and
 
 - Python 3.13 is the repository CI baseline; other Python versions require compatibility verification.
 - A web browser with HTML, CSS and JavaScript support is required for the full interface.
-- SQLite is the current database. Deployment must provide persistent storage and an appropriate production WSGI server.
+- SQLite is the default and deployed database; PostgreSQL is supported through DATABASE_URL. Deployment must provide persistent storage and an appropriate production WSGI server.
 - Dates use `YYYY-MM-DD`, times use 24-hour `HH:MM`, and study durations are measured in minutes.
 - The current scheduler uses application-local date and time; per-user time zones and cross-midnight study slots are not defined in the current scope. Production time-zone configuration must be documented and verified.
 - Network access is needed for the deployed service and externally hosted frontend assets when used.
@@ -74,7 +74,7 @@ The application uses Python, Flask, Jinja2, HTML, CSS, Bootstrap, JavaScript and
 
 ### 2.4 Assumptions and dependencies
 
-Students enter accurate course details, lecture durations, exam dates and available study hours. The scheduler can only allocate time within supplied availability and cannot guarantee completion of all lectures when study time is insufficient. Hosting selection, final deployment configuration and the pending availability/scheduling enhancements are Phase 2 dependencies. The team will update this SRS when approved requirements or implementation behavior changes.
+Students enter accurate course details, lecture durations, exam dates and available study hours. The scheduler can only allocate time within supplied availability and cannot guarantee completion of all lectures when study time is insufficient. PythonAnywhere hosting, automated deployment and the integrated availability and scheduling enhancements are implemented. The team will update this SRS when approved requirements or implementation behavior changes.
 
 ### 2.5 Implementation status
 
@@ -86,18 +86,18 @@ Students enter accurate course details, lecture durations, exam dates and availa
 | Login, logout and session management | #45 | Implemented |
 | Multi-user database and migration (foundation) | #46 | Implemented |
 | User data isolation | #47 | Implemented |
-| Edit/delete lectures | #48 | Implemented; issue completion tracked separately |
-| Edit/delete exams | #49 | Implemented; issue completion tracked separately |
-| Multiple availability slots | #50 | Planned; basic availability exists |
-| Date-specific exceptions | #51 | Planned; basic date-specific availability exists |
-| Smart rescheduling | #52 | Planned; incremental generation exists |
-| Custom session duration and breaks | #53 | Planned; scheduler has a duration parameter, but no verified user settings workflow |
+| Edit/delete lectures | #48 | Implemented; issue closed |
+| Edit/delete exams | #49 | Implemented; issue closed |
+| Multiple availability slots | #50 | Implemented; multiple slots verified |
+| Date-specific exceptions | #51 | Implemented; date exceptions verified |
+| Smart rescheduling | #52 | Implemented; rescheduling verified |
+| Custom session duration and breaks | #53 | Implemented; preferences verified |
 | Advanced progress analytics | #54 | Implemented |
 | Weekly calendar | #55 | Implemented |
-| Availability saving bug | #43 | Partial: scoped saving and validation exist; original Phase 1 root cause and restart persistence require verification |
-| Responsive/authentication UI review | #66 | Partial |
-| Automated CI/CD | #73 | Partial: CI implemented; automated deployment pending |
-| Live production deployment | #74 | Planned; public deployment not verified |
+| Availability saving bug | #43 | Closed; local persistence verified; original root cause unconfirmed |
+| Responsive/authentication UI review | #66 | Implemented; mobile smoke testing passed |
+| Automated CI/CD | #73 | Implemented; test and deployment workflow passed |
+| Live production deployment | #74 | Implemented; public HTTPS deployment verified |
 
 ## 3. Functional requirements
 
@@ -135,9 +135,9 @@ Each requirement has a stable identifier, an implementation status and a measura
 | FR-AV-01 | The student shall be able to save and retrieve recurring weekly availability and date-specific study intervals. | Implemented | Save valid weekly and dated intervals, reload the corresponding pages and verify the saved values for the same user. |
 | FR-AV-02 | The system shall validate weekdays, real dates, canonical time formats and end time strictly later than start time. | Implemented | Reject invalid dates, unsupported weekdays, malformed times and zero-length or reversed intervals. |
 | FR-AV-03 | Saved availability shall remain available after application restart and be used by schedule generation. | Local restart verified; original cause unconfirmed (#43) | Save, reload and restart with the same database, then generate a schedule using persisted intervals. See [verification](availability-persistence.md). |
-| FR-AV-04 | The student shall be able to create, edit and delete individual non-overlapping availability slots, including multiple recurring slots on the same weekday. | Implemented; review pending (#50) | Save two Monday slots, reload, edit one, delete the other, and reject an overlapping slot. |
-| FR-AV-05 | The student shall be able to create, edit and remove date-specific exceptions that either disable study for a date or override that date's recurring intervals. | Implemented; acceptance review pending (#51) | Disable a date that normally has availability; no new sessions are scheduled there. Replace the exclusion with a valid override; generation uses only that override. Remove it and verify recurring rules are restored. |
-| FR-AV-06 | Availability slots and exceptions shall be isolated by authenticated owner. | Partial (#47, #50, #51) | Two accounts save different intervals or exceptions for the same date; neither can read or modify the other's values. |
+| FR-AV-04 | The student shall be able to create, edit and delete individual non-overlapping availability slots, including multiple recurring slots on the same weekday. | Implemented; reported manual pass | Save two Monday slots, reload, edit one, delete the other, and reject an overlapping slot. |
+| FR-AV-05 | The student shall be able to create, edit and remove date-specific exceptions that either disable study for a date or override that date's recurring intervals. | Implemented; reported manual pass | Disable a date that normally has availability; no new sessions are scheduled there. Replace the exclusion with a valid override; generation uses only that override. Remove it and verify recurring rules are restored. |
+| FR-AV-06 | Availability slots and exceptions shall be isolated by authenticated owner. | Implemented; isolation regression passed | Two accounts save different intervals or exceptions for the same date; neither can read or modify the other's values. |
 
 ### 3.4 Scheduling and study sessions
 
@@ -149,11 +149,11 @@ Each requirement has a stable identifier, an implementation status and a measura
 | FR-SCH-04 | The scheduler shall account for already scheduled lecture minutes, use a default maximum session length of 60 minutes, and report remaining unscheduled minutes. | Implemented | A 90-minute lecture in a sufficiently long free slot produces sessions of 60 and 30 minutes; insufficient time yields the correct remainder. Repeating generation without changing inputs does not duplicate allocated minutes. |
 | FR-SCH-05 | The student shall be able to view generated sessions and mark owned sessions as completed. | Implemented | Complete an existing session and reload; its completion state and related dashboard statistics are updated. Another user cannot complete it. |
 | FR-SCH-06 | Schedule generation shall use the authenticated student's own lectures, exams, availability and sessions. | Implemented | Generate independently for two accounts; each receives sessions only for their own lectures and available time. |
-| FR-SET-01 | The student shall be able to save and update their own preferred study-session duration and break duration, with sensible defaults and server-side validation. | Planned (#53) | Save valid preferences, reload and verify persistence; reject invalid values; another account retains independent preferences. Exact supported ranges and default break duration must be agreed and documented by the feature owner. |
-| FR-SET-02 | Schedule generation and rescheduling shall respect the stored session duration and required breaks without exceeding available study time. | Planned (#53) | Set 30-minute sessions and 10-minute breaks; generated consecutive sessions respect the selected limit and minimum break within available intervals. |
-| FR-RES-01 | The student shall be able to regenerate incomplete sessions after changing availability, lecture durations or exam deadlines while preserving completed sessions. | Planned (#52) | Complete one session, change availability or deadline, reschedule and confirm completed records remain unchanged while affected incomplete sessions are replaced appropriately. |
-| FR-RES-02 | Rescheduling shall recompute remaining lecture durations, respect updated availability, exceptions and preferences, avoid overlap and past time, report unscheduled work, and prevent duplicate sessions after repeated requests. | Planned (#52) | Reschedule twice with unchanged inputs; no duplicate allocations occur, all new sessions meet current constraints, and unscheduled minutes are accurate. |
-| FR-RES-03 | Rescheduling shall modify only the authenticated user's data and preserve database consistency if an update fails. | Planned (#52) | Reschedule one account without altering another; simulate a failed replacement and verify that no partially replaced schedule remains. |
+| FR-SET-01 | The student shall be able to save and update their own preferred study-session duration and break duration, with sensible defaults and server-side validation. | Implemented (#53) | Save valid preferences, reload and verify persistence; reject invalid values; another account retains independent preferences. Session duration is 15-180 minutes (default 60); break duration is 0-60 minutes (default 10). |
+| FR-SET-02 | Schedule generation and rescheduling shall respect the stored session duration and required breaks without exceeding available study time. | Implemented (#53) | Set 30-minute sessions and 10-minute breaks; generated consecutive sessions respect the selected limit and minimum break within available intervals. |
+| FR-RES-01 | The student shall be able to regenerate incomplete sessions after changing availability, lecture durations or exam deadlines while preserving completed sessions. | Implemented (#52) | Complete one session, change availability or deadline, reschedule and confirm completed records remain unchanged while affected incomplete sessions are replaced appropriately. |
+| FR-RES-02 | Rescheduling shall recompute remaining lecture durations, respect updated availability, exceptions and preferences, avoid overlap and past time, report unscheduled work, and prevent duplicate sessions after repeated requests. | Implemented (#52) | Reschedule twice with unchanged inputs; no duplicate allocations occur, all new sessions meet current constraints, and unscheduled minutes are accurate. |
+| FR-RES-03 | Rescheduling shall modify only the authenticated user's data and preserve database consistency if an update fails. | Implemented (#52) | Reschedule one account without altering another; simulate a failed replacement and verify that no partially replaced schedule remains. |
 
 ### 3.5 Dashboard, analytics and calendar
 
@@ -167,7 +167,7 @@ Each requirement has a stable identifier, an implementation status and a measura
 
 ## 4. Non-functional requirements
 
-These requirements specify quality and operational constraints. Production-dependent checks remain pending until a suitable hosting environment exists.
+These requirements specify quality and operational constraints. Production is available on PythonAnywhere. Detailed security and representative performance verification remain subject to final acceptance.
 
 | ID | Requirement | Status | Acceptance / verification |
 |---|---|---|---|
@@ -179,15 +179,15 @@ These requirements specify quality and operational constraints. Production-depen
 | NFR-SEC-06 | Requests exceeding the configured 1 MiB body limit shall be rejected when the body is processed. | Implemented configuration | Submit an oversized form request to a body-reading endpoint and verify HTTP 413 with no stored changes. |
 | NFR-DATA-01 | The database shall enforce foreign keys, required values, user-specific uniqueness and valid integrity constraints. | Implemented | Use test records to attempt invalid relationships, duplicate user emails or course codes, and invalid durations; verify rejection. |
 | NFR-DATA-02 | Schema migration shall be versioned and transactional, preserve valid legacy records and require explicit owner assignment when migrating nonempty legacy data. | Implemented | Migrate a controlled legacy database, verify IDs and relationships, then simulate a failed migration and verify rollback; repeat initialization without duplicating records. |
-| NFR-DATA-03 | Production records shall survive application restart and redeployment on persistent storage, with a documented backup and restore procedure. | Planned | Create a test account and data, restart/redeploy and verify persistence; restore a test backup and verify integrity. |
-| NFR-USE-01 | Authentication pages, forms, navigation and calendar shall remain usable on desktop and mobile displays, with understandable validation and deletion confirmation. | Partial (#66) | Manually review desktop and mobile viewport sizes (proposed test widths: 1280 px and 375 px); complete core flows without inaccessible controls or unintended horizontal page overflow. |
+| NFR-DATA-03 | Production records shall survive application restart and redeployment on persistent storage, with a documented backup and restore procedure. | Partial verification; restart and local restore passed | Create a test account and data, restart/redeploy and verify persistence; restore a test backup and verify integrity. |
+| NFR-USE-01 | Authentication pages, forms, navigation and calendar shall remain usable on desktop and mobile displays, with understandable validation and deletion confirmation. | Implemented; mobile smoke testing passed | Manually review desktop and mobile viewport sizes (proposed test widths: 1280 px and 375 px); complete core flows without inaccessible controls or unintended horizontal page overflow. |
 | NFR-REL-01 | Invalid input and unauthorized operations shall not produce unintended changes or expose another user's data. | Implemented; regression verification ongoing | Compare records before and after rejected requests and verify the application remains usable. |
-| NFR-PERF-01 | Core pages and schedule generation should respond within agreed demonstration-time limits under a representative student workload. | Proposed target; not benchmarked | Proposed acceptance target: dashboard within 2 seconds and schedule generation within 5 seconds for one account with 10 courses, 100 lectures and 30 days of availability on the final host. Confirm target and test environment with the team; record measured results before final acceptance. |
+| NFR-PERF-01 | Core pages and schedule generation should respond within agreed demonstration-time limits under a representative student workload. | Partial verification; observed workload measured | Proposed acceptance target: dashboard within 2 seconds and schedule generation within 5 seconds for one account with 10 courses, 100 lectures and 30 days of availability on the final host. Confirm target and test environment with the team; record measured results before final acceptance. |
 | NFR-MAINT-01 | The system shall maintain a modular structure with separate routes, services, database operations, templates and automated tests. | Implemented | Review the repository structure and verify the full automated test suite runs with isolated test databases. |
 | NFR-CI-01 | Automated tests shall execute on pushes and pull requests. | Implemented | Verify a successful GitHub Actions run for a reviewed change and a failed run when a controlled test fails on a disposable branch. |
-| NFR-CD-01 | A successful change to `main` shall trigger automated deployment only after tests pass, using securely configured deployment credentials. | Planned (#73) | Demonstrate successful main-branch deployment after green CI and show a controlled failed test prevents deployment. |
-| NFR-DEP-01 | The final system shall be available at a public HTTPS URL through a production application server. | Planned (#74) | Open the live URL and complete registration, login, academic management, availability, schedule generation, completion, isolation and logout with test accounts. |
-| NFR-DOC-01 | Project documentation shall reflect the delivered system and include requirements, relevant UML and architecture diagrams, deployment instructions, milestones, real Scrum records and final README links. | Partial | Review linked documentation and compare requirements, diagrams, implementation and final test evidence; resolve outdated descriptions. |
+| NFR-CD-01 | A successful change to `main` shall trigger automated deployment only after tests pass, using securely configured deployment credentials. | Implemented; deployment passed | Demonstrate successful main-branch deployment after green CI and show a controlled failed test prevents deployment. |
+| NFR-DEP-01 | The final system shall be available at a public HTTPS URL through a production application server. | Implemented; live smoke testing passed | Open the live URL and complete registration, login, academic management, availability, schedule generation, completion, isolation and logout with test accounts. |
+| NFR-DOC-01 | Project documentation shall reflect the delivered system and include requirements, relevant UML and architecture diagrams, deployment instructions, milestones, real Scrum records and final README links. | Final consistency and acceptance review | Review linked documentation and compare requirements, diagrams, implementation and final test evidence; resolve outdated descriptions. |
 
 ## 5. External interfaces and use cases
 
@@ -203,7 +203,7 @@ These requirements specify quality and operational constraints. Production-depen
 | `/schedule` | Schedule generation and weekly calendar navigation. |
 | POST `/logout` | End the authenticated session. |
 
-Lecture/exam editing and deletion use their dedicated routes and templates. Planned exception, slot-management and session-settings interfaces will be finalized by their feature owners. Protected state-changing forms and requests require valid CSRF tokens.
+Lecture/exam editing and deletion use their dedicated routes and templates. Exception management, multiple availability slots and personalized session settings are implemented. Protected state-changing forms and requests require valid CSRF tokens.
 
 ### 5.2 Main use cases
 
@@ -212,15 +212,15 @@ Lecture/exam editing and deletion use their dedicated routes and templates. Plan
 | UC-01 | Visitor | Open registration, submit valid account data, receive confirmation. | Invalid input, duplicate email or invalid CSRF token is rejected. |
 | UC-02 | Student | Submit valid credentials, establish session, view dashboard. | Invalid credentials do not authenticate; protected pages require login. |
 | UC-03 | Student | Create courses, lectures and exams; edit or delete eligible records. | Invalid data, foreign ownership or dependent-record constraints prevent changes. |
-| UC-04 | Student | Save valid recurring or dated availability, retrieve saved values. | Invalid intervals are rejected; enhanced multiple-slot and exception management is pending. |
+| UC-04 | Student | Save valid recurring or dated availability, retrieve saved values. | Invalid intervals are rejected; overlapping slots are rejected and date exceptions are supported. |
 | UC-05 | Student | Generate schedule, view sessions and unscheduled work, navigate weeks. | Insufficient availability is reported; constraints are respected. |
 | UC-06 | Student | Mark a session complete and inspect updated analytics. | Invalid or foreign session cannot be completed. |
-| UC-07 | Student | Configure duration/breaks or exceptions, regenerate incomplete sessions. | Planned: invalid settings are rejected; completed sessions remain unchanged. |
+| UC-07 | Student | Configure duration/breaks or exceptions, regenerate incomplete sessions. | Invalid settings are rejected; completed sessions remain unchanged. |
 | UC-08 | Student | Submit logout and return to login. | Invalid CSRF token is rejected; protected access after logout requires authentication. |
 
 ### 5.3 Software and data interfaces
 
-HTTP requests are handled by Flask routes. HTML is rendered using Jinja2, with JSON responses for selected operations. Database operations receive explicit `user_id` arguments for academic records. SQLite connections enforce foreign keys. The scheduler receives lectures, exams, prepared availability and existing sessions, and returns generated sessions and unscheduled minutes. Deployment integrations and provider-specific interfaces remain to be determined under #73 and #74.
+HTTP requests are handled by Flask routes. HTML is rendered using Jinja2, with JSON responses for selected operations. Database operations receive explicit `user_id` arguments for academic records. SQLite connections enforce foreign keys. The scheduler receives lectures, exams, prepared availability and existing sessions, and returns generated sessions and unscheduled minutes. GitHub Actions deploys the application to PythonAnywhere after successful tests on main.
 
 ## 6. Data requirements and business rules
 
@@ -236,7 +236,14 @@ HTTP requests are handled by Flask routes. HTML is rendered using Jinja2, with J
 | weekly_availability | id, user_id, day, start_time, end_time | Owned by one user. |
 | study_sessions | id, lecture_id, study_date, start_time, end_time, is_completed | Belongs to one lecture; owner derived through lecture and subject. |
 
-These seven tables describe the baseline schema. Availability exceptions and scheduling preferences require additional or revised storage; their exact schema will be specified and reviewed in the corresponding feature PRs. Database schema version at the baseline is 1.
+Additional entities in the final schema:
+
+| Entity | Principal attributes | Ownership / relationship |
+|---|---|---|
+| user_preferences | user_id, session_duration, break_duration | One preference record per user. |
+| availability_exceptions | id, user_id, exception_date, exception_type, start_time, end_time | One exception per user and date. |
+
+The final SQLite schema contains nine tables and uses schema version 3. PostgreSQL has a separate supported schema.
 
 ### 6.2 Business rules
 
@@ -250,7 +257,7 @@ These seven tables describe the baseline schema. Availability exceptions and sch
 | BR-06 | Date-specific availability supplements weekly availability unless a date exception applies. An unavailable exception excludes the date and an override replaces its normal availability. |
 | BR-07 | Current scheduling prepares availability from today through the latest upcoming exam date, or today plus 30 days when no upcoming exam exists. Each lecture's new sessions must occur before its applicable nearest upcoming deadline. |
 | BR-08 | New schedules account for already scheduled minutes, exclude completed lectures, avoid occupied and past time, and report any unallocated minutes. The current generation flow does not replace existing incomplete sessions. |
-| BR-09 | Completed sessions must remain unchanged during the planned rescheduling operation. Required breaks must fit within available study time. |
+| BR-09 | Completed sessions must remain unchanged during the rescheduling operation. Required breaks must fit within available study time. |
 | BR-10 | Deletion must not leave orphaned records. A lecture with linked study sessions is not eligible for deletion in the current implementation. |
 | BR-11 | Legacy data must not be assigned silently to an arbitrary account; migration of existing academic data requires an explicit owner and rollback on failure. |
 
@@ -267,9 +274,9 @@ Test files below provide relevant coverage for the baseline, not proof that ever
 | Existing course management | FR-COURSE-01–02 | `test_courses.py`, `test_database.py` |
 | #48 | FR-LECT-01–03 | `test_lectures.py`, `test_study_data.py` |
 | #49 | FR-EXAM-01–03 | `test_exams.py`, `test_exam_enhancement.py`, `test_exam_api_enhancement.py`, schedule integration |
-| #43, #69 | FR-AV-01–03 | `test_study_data.py`, `test_schedule_integration.py`; original bug reproduction and persistence verification pending |
-| #50, #51, #69 | FR-AV-04–06, BR-04–06 | Multiple-slot and exception tests pending |
-| #52, #53, #70, #72 | FR-SCH-01–06, FR-SET-01–02, FR-RES-01–03 | `test_scheduler.py`, `test_schedule_integration.py`; new preference and rescheduling tests pending |
+| #43, #69 | FR-AV-01–03 | `test_study_data.py`, `test_schedule_integration.py`; current persistence verified, original root cause unconfirmed |
+| #50, #51, #69 | FR-AV-04–06, BR-04–06 | Multiple-slot, exception and persistence regression tests |
+| #52, #53, #70, #72 | FR-SCH-01–06, FR-SET-01–02, FR-RES-01–03 | `test_scheduler.py`, `test_schedule_integration.py`; preference and rescheduling tests included in final regression |
 | #54, #55, #71 | FR-DASH-01–03, FR-CAL-01–02 | `test_dashboard.py`, `test_analytics_isolation.py`, `test_schedule_integration.py` |
 | #66 | NFR-USE-01 | Desktop/mobile browser review and regression tests |
 | #73, #74, #75 | NFR-SEC-05, NFR-DATA-03, NFR-CI-01, NFR-CD-01, NFR-DEP-01 | Workflow results, deployment logs, HTTPS and persistence verification |
@@ -307,18 +314,18 @@ The final release is acceptable when:
 | [Scheduling logic](scheduling-logic.md) | Algorithm design. |
 | [Scheduling sequence diagram](scheduling-sequence-diagram.md) | Existing scheduling interaction model. |
 | [Deployment diagram](uml-deployment-diagram.md) | Deployment structure. |
-| [CI/CD documentation](ci-cd-workflow.md) | Existing CI and planned CD. |
+| [CI/CD documentation](ci-cd-workflow.md) | Implemented CI/CD. |
 | [Deployment guide](DEPLOYMENT.md) | Hosting and operational guidance. |
 | [Phase 2 issues](https://github.com/Anosss181/smart-study-planner/issues) | Feature, testing and documentation backlog. |
 
 ### 8.1 Known documentation reconciliation items
 
-The existing architecture diagram describes a six-table model and omits the authentication components. The class diagram describes authentication as planned and analytics as single-user. At the verified baseline, the users table, authentication service, request guard and user-scoped analytics are implemented. The deployment guide and README also require updates to reflect the application factory, required secret key and versioned database migration. These are documentation discrepancies, not claims that the corresponding code is missing. The responsible owners should update their diagrams and documents to the actual final implementation. Pending use case/user stories (#11, #12), sequence/activity/flowchart updates (#59–61), deployment (#73–75), milestones (#64), Scrum records (#65), README (#76) and acceptance (#77) are tracked separately.
+Earlier diagrams described the initial database and pending authentication/analytics integration. The updated ERD, class model and architecture reflect the integrated nine-table schema, authentication, user-scoped analytics, preferences and exceptions. Final diagram rendering and team review remain to be confirmed. See [final acceptance](final-acceptance.md) for residual checks.
 
 ### 8.2 Open decisions and limitations
 
-- Final hosting provider, persistent storage configuration, production time zone and deployment pipeline are not yet confirmed.
-- User preference ranges and default break duration must be agreed during #53 implementation.
+- PythonAnywhere hosting and automated deployment are verified; production time-zone configuration and separate redeployment retention require further verification.
+- User preference ranges and defaults are implemented as documented in FR-SET-01.
 - Proposed performance targets in NFR-PERF-01 and responsive test widths in NFR-USE-01 are document proposals, not measured results or official evaluation thresholds.
 - This baseline does not establish production hardening such as login rate limiting, server-side session revocation or an account recovery workflow; assess additional security needs before public release.
 - Final acceptance and review of pending requirements will be recorded with actual evidence. No planned feature is marked completed solely because it appears in this SRS.
@@ -328,5 +335,28 @@ The existing architecture diagram describes a six-table model and omits the auth
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-13 | Initial Phase 2 requirements baseline, including implemented and planned features, acceptance criteria, traceability and known documentation gaps. |
+| 1.1 | 2026-12-23 | Final implementation status, schema and verification evidence; updated structural diagrams. |
 
 Subsequent revisions shall reference the relevant issue or reviewed pull request and update requirements, status and test evidence when the implementation changes.
+
+
+## 9. Final implementation update - 23 December 2026
+
+- Tested integrated application: b33fba8.
+- All ten planned team features are implemented and their feature issues closed.
+- Local regression: 423 passed, 51 subtests passed, zero failures or skips.
+- All six local PostgreSQL integration tests passed.
+- All 15 local manual testing categories reported PASS.
+- Live deployment, persistence after reload, mobile smoke testing and isolated SQLite backup/restore reported PASS.
+- Observed dashboard response: 245 ms; schedule response: 309 ms.
+- CI/CD workflow #217 succeeded after retry.
+- Final README and Scrum documentation merged through PRs #106 and #125.
+- Historical baseline evidence and proposals above are retained for traceability; this section records the latest implementation state.
+
+Live application: https://smartstudyplanner.pythonanywhere.com
+
+Performance measurements do not establish a representative load benchmark.
+Detailed production security checks and separate redeployment retention
+remain subject to acceptance review.
+
+See [Final Acceptance](final-acceptance.md) for evidence and residual checks.

@@ -45,10 +45,10 @@ The following results were recorded after the meeting:
 
 ## Remaining Release Activities
 
-- Verify production database persistence after application reload.
-- Finalize the project README.
-- Finalize system acceptance testing documentation.
-- Prepare the final project demonstration.
+- Production reload persistence: reported PASS on 23 December.
+- Final README: merged through PR #106 after the meeting.
+- Final acceptance: PR #109 submitted for review.
+- Demo preparation and final team sign-off: confirmation pending.
 
 The meeting details were confirmed by the team leader.
 The follow-up verification results are separate from

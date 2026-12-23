@@ -3,7 +3,7 @@
 
 ## 1. Architecture Overview
 
-The Smart Study Planner follows a layered architecture consisting of a frontend presentation layer, Flask application layer, business logic layer, and SQLite database layer.
+The Smart Study Planner follows a layered architecture consisting of a frontend presentation layer, Flask application layer, business logic layer, and a database layer supporting SQLite (default/production) or PostgreSQL.
 
 ## 2. System Architecture Diagram
 
@@ -19,9 +19,12 @@ flowchart TB
     end
 
     subgraph Backend["Flask Application Layer"]
-        APP["app.py - Flask Application"]
+        APP["app.py - create_app()"]
+        GUARD["Authentication / CSRF guard"]
 
         subgraph Routes["Flask Routes / Blueprints"]
+            AUTH["Registration / Login / Logout"]
+            SETTINGS["Study Preferences"]
             DASH["Dashboard & Session Routes"]
             COURSES["Courses Blueprint"]
             LECTURES["Lectures API"]
@@ -32,13 +35,16 @@ flowchart TB
     end
 
     subgraph Business["Business Logic Layer"]
+        AUTHSVC["Authentication Service"]
         SCHEDULER["Scheduler Service"]
         OPS["Database Operations"]
     end
 
     subgraph Database["Database Layer"]
-        DB["SQLite Database"]
-        TABLES["Subjects | Lectures | Exams | Availability | Weekly Availability | Study Sessions"]
+        DB["Database connection and initialization"]
+        SQLITE[("SQLite - default / production")]
+        PG[("PostgreSQL - optional")]
+        TABLES["Users, Preferences, Subjects, Lectures, Exams, Availability, Weekly Availability, Exceptions, Study Sessions"]
     end
 
     U --> UI
@@ -47,24 +53,34 @@ flowchart TB
     JS -->|"POST complete session"| APP
     PAGES <-->|"HTTP Requests / Responses"| APP
 
-    APP --> DASH
-    APP --> COURSES
-    APP --> LECTURES
-    APP --> EXAMS
-    APP --> DATA
-    APP --> SCHEDULE
+    APP --> GUARD
+    GUARD --> AUTH
+    GUARD --> SETTINGS
+    GUARD --> DASH
+    GUARD --> COURSES
+    GUARD --> LECTURES
+    GUARD --> EXAMS
+    GUARD --> DATA
+    GUARD --> SCHEDULE
 
+    AUTH --> AUTHSVC
+    AUTHSVC --> OPS
+    GUARD --> OPS
+    SETTINGS --> OPS
     DASH --> OPS
     COURSES --> OPS
     LECTURES --> OPS
     EXAMS --> OPS
     DATA --> OPS
 
-    SCHEDULE --> SCHEDULER
-    SCHEDULER --> OPS
+    SCHEDULE <-->|"Compute sessions"| SCHEDULER
+    SCHEDULE -->|"Read inputs / persist sessions"| OPS
 
     OPS <-->|"SQL Queries"| DB
-    DB --- TABLES
+    DB --> SQLITE
+    DB --> PG
+    SQLITE --- TABLES
+    PG --- TABLES
 ```
 
 ## 3. Main Components
@@ -77,10 +93,13 @@ flowchart TB
 
 ### Flask Application Layer
 - `app.py` initializes the Flask application and database.
-- Registers the application blueprints.
+- Registers application blueprints, including authentication and settings.
+- `utils/auth_guard.py` verifies identity and enforces CSRF protection.
 - Handles dashboard and study-session completion routes.
 
 ### Routes Layer
+- `auth.py`: Registration, login, logout.
+- `settings.py`: Per-user session and break preferences.
 - `courses.py`: Subject management.
 - `lectures.py`: Lecture management API.
 - `exams.py`: Exam management API.
@@ -88,28 +107,29 @@ flowchart TB
 - `schedule.py`: Weekly calendar and schedule generation.
 
 ### Business Logic Layer
-- `scheduler.py`: Generates study sessions based on lecture durations, exam dates, availability, and existing sessions.
+- `auth_service.py`: Account registration and authentication.
+- `scheduler.py`: Generates sessions using lecture durations, exam deadlines, prepared availability, existing sessions and preferences. Rescheduling and persistence are coordinated by the schedule route.
 - `operations.py`: Provides database operations for all application features.
 
 ### Database Layer
-- SQLite stores application data.
-- `schema.sql` defines tables, relationships, constraints, and indexes.
+- SQLite is default and production; `DATABASE_URL` selects optional PostgreSQL.
+- `schema.sql` and `schema_postgresql.sql` define their respective schemas, with nine logical tables.
 - `db.py` manages database connections and initialization.
 
 ## 4. Main Data Flow
 
 1. The user interacts with the frontend.
-2. HTTP requests are sent to Flask routes.
-3. Routes process requests and call database operations or the scheduler service.
+2. Requests pass through Flask authentication and CSRF protection; public authentication routes are handled appropriately.
+3. Protected routes use authenticated owner identity and call database operations or the scheduler service.
 4. The scheduler generates study sessions when requested.
-5. Database operations execute SQL queries against SQLite.
+5. The schedule route persists sessions; database operations execute user-scoped SQL queries against the configured backend.
 6. Results are returned to Flask and displayed in the frontend.
 
 ## 5. Technologies Used
 
 - Python
 - Flask
-- SQLite
+- SQLite and optional PostgreSQL
 - HTML
 - CSS
 - JavaScript

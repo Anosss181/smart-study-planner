@@ -1,0 +1,35 @@
+@startuml
+left to right direction
+actor Visitor
+actor Student
+rectangle "Smart Study Planner" {
+  usecase "Register account" as Register
+  usecase "Log in" as Login
+  usecase "Log out" as Logout
+  usecase "Manage courses" as Courses
+  usecase "Manage lectures" as Lectures
+  usecase "Manage exams" as Exams
+  usecase "Manage weekly and dated availability" as Availability
+  usecase "Manage date exceptions" as Exceptions
+  usecase "Set session and break durations" as Settings
+  usecase "Generate study schedule" as Generate
+  usecase "Regenerate incomplete sessions" as Regenerate
+  usecase "View weekly calendar" as Calendar
+  usecase "Complete study session" as Complete
+  usecase "View dashboard and progress" as Dashboard
+}
+Visitor --> Register
+Visitor --> Login
+Student --> Logout
+Student --> Courses
+Student --> Lectures
+Student --> Exams
+Student --> Availability
+Student --> Exceptions
+Student --> Settings
+Student --> Generate
+Student --> Regenerate
+Student --> Calendar
+Student --> Complete
+Student --> Dashboard
+@enduml

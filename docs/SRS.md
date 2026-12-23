@@ -274,7 +274,7 @@ Test files below provide relevant coverage for the baseline, not proof that ever
 | Existing course management | FR-COURSE-01–02 | `test_courses.py`, `test_database.py` |
 | #48 | FR-LECT-01–03 | `test_lectures.py`, `test_study_data.py` |
 | #49 | FR-EXAM-01–03 | `test_exams.py`, `test_exam_enhancement.py`, `test_exam_api_enhancement.py`, schedule integration |
-| #43, #69 | FR-AV-01–03 | `test_study_data.py`, `test_schedule_integration.py`; original bug reproduction and persistence verification pending |
+| #43, #69 | FR-AV-01–03 | `test_study_data.py`, `test_schedule_integration.py`; current persistence verified, original root cause unconfirmed |
 | #50, #51, #69 | FR-AV-04–06, BR-04–06 | Multiple-slot, exception and persistence regression tests |
 | #52, #53, #70, #72 | FR-SCH-01–06, FR-SET-01–02, FR-RES-01–03 | `test_scheduler.py`, `test_schedule_integration.py`; preference and rescheduling tests included in final regression |
 | #54, #55, #71 | FR-DASH-01–03, FR-CAL-01–02 | `test_dashboard.py`, `test_analytics_isolation.py`, `test_schedule_integration.py` |
@@ -314,18 +314,18 @@ The final release is acceptable when:
 | [Scheduling logic](scheduling-logic.md) | Algorithm design. |
 | [Scheduling sequence diagram](scheduling-sequence-diagram.md) | Existing scheduling interaction model. |
 | [Deployment diagram](uml-deployment-diagram.md) | Deployment structure. |
-| [CI/CD documentation](ci-cd-workflow.md) | Existing CI and planned CD. |
+| [CI/CD documentation](ci-cd-workflow.md) | Implemented CI/CD. |
 | [Deployment guide](DEPLOYMENT.md) | Hosting and operational guidance. |
 | [Phase 2 issues](https://github.com/Anosss181/smart-study-planner/issues) | Feature, testing and documentation backlog. |
 
 ### 8.1 Known documentation reconciliation items
 
-The existing architecture diagram describes a six-table model and omits the authentication components. The class diagram describes authentication as planned and analytics as single-user. At the verified baseline, the users table, authentication service, request guard and user-scoped analytics are implemented. The deployment guide and README also require updates to reflect the application factory, required secret key and versioned database migration. These are documentation discrepancies, not claims that the corresponding code is missing. The responsible owners should update their diagrams and documents to the actual final implementation. Pending use case/user stories (#11, #12), sequence/activity/flowchart updates (#59–61), deployment (#73–75), milestones (#64), Scrum records (#65), README (#76) and acceptance (#77) are tracked separately.
+Earlier diagrams described the initial database and pending authentication/analytics integration. The updated ERD, class model and architecture reflect the integrated nine-table schema, authentication, user-scoped analytics, preferences and exceptions. Final diagram rendering and team review remain to be confirmed. See [final acceptance](final-acceptance.md) for residual checks.
 
 ### 8.2 Open decisions and limitations
 
-- Final hosting provider, persistent storage configuration, production time zone and deployment pipeline are not yet confirmed.
-- User preference ranges and default break duration must be agreed during #53 implementation.
+- PythonAnywhere hosting and automated deployment are verified; production time-zone configuration and separate redeployment retention require further verification.
+- User preference ranges and defaults are implemented as documented in FR-SET-01.
 - Proposed performance targets in NFR-PERF-01 and responsive test widths in NFR-USE-01 are document proposals, not measured results or official evaluation thresholds.
 - This baseline does not establish production hardening such as login rate limiting, server-side session revocation or an account recovery workflow; assess additional security needs before public release.
 - Final acceptance and review of pending requirements will be recorded with actual evidence. No planned feature is marked completed solely because it appears in this SRS.
@@ -335,6 +335,7 @@ The existing architecture diagram describes a six-table model and omits the auth
 | Version | Date | Change |
 |---|---|---|
 | 1.0 | 2026-12-13 | Initial Phase 2 requirements baseline, including implemented and planned features, acceptance criteria, traceability and known documentation gaps. |
+| 1.1 | 2026-12-23 | Final implementation status, schema and verification evidence; updated structural diagrams. |
 
 Subsequent revisions shall reference the relevant issue or reviewed pull request and update requirements, status and test evidence when the implementation changes.
 

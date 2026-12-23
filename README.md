@@ -301,6 +301,7 @@ The main workflow succeeded for the tested revision, and the reported live smoke
 | Deployment architecture | [Deployment diagram](docs/uml-deployment-diagram.md) |
 | DevOps | [CI/CD documentation](docs/ci-cd-workflow.md) · [Deployment guide](docs/DEPLOYMENT.md) |
 | Agile planning | [Milestones and sprint goals](docs/milestones.md) · [Scrum records](docs/scrum/README.md) |
+| Final acceptance | [Acceptance evidence and remaining checks](docs/final-acceptance.md) |
 
 The links above were checked against the integrated repository. Earlier diagrams and dated planning documents may contain historical baseline descriptions; the current source, updated feature diagrams and acceptance evidence are authoritative for implementation status.
 

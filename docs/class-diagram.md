@@ -13,9 +13,7 @@ Blueprints rather than implemented object-oriented domain classes.
 Therefore, the classes below represent conceptual domain entities
 and logical service abstractions mapped to existing source code.
 
-The multi-user domain model reflects the database implementation
-in Draft PR #78. Authentication and full application integration
-remain pending.
+The multi-user model reflects the final integrated application at `b33fba8`: nine domain entities, implemented authentication, user-scoped analytics, preferences and exceptions.
 
 ## 2. UML Class Diagram
 
@@ -46,6 +44,19 @@ classDiagram
         -string password_hash
     }
 
+    class UserPreferences {
+        +int user_id
+        +int session_duration
+        +int break_duration
+    }
+    class AvailabilityException {
+        +int id
+        +int user_id
+        +string exception_date
+        +string exception_type
+        +string start_time
+        +string end_time
+    }
     class Subject {
         +int id
         +int user_id
@@ -94,14 +105,16 @@ classDiagram
     }
 
     class AuthenticationService {
-        <<planned>>
-        +register(username, email, password)
-        +login(email, password)
-        +logout()
-        +get_authenticated_user()
-        +check_access(user_id)
+        <<logical service>>
+        +register_user()
+        +authenticate_user(email, password)
     }
 
+    class RequestGuard {
+        <<module>>
+        +protect_application(app)
+        +login_required(view)
+    }
     class DatabaseManager {
         <<module>>
         +get_connection()
@@ -127,6 +140,10 @@ classDiagram
         +delete_exam(exam_id, user_id)
         +get_availability(user_id)
         +get_weekly_availability(user_id)
+        +get_availability_exceptions(user_id)
+        +get_user_preferences(user_id)
+        +update_user_preferences(session_duration, break_duration, user_id)
+        +replace_incomplete_study_sessions(sessions, user_id)
         +get_study_sessions(user_id)
         +complete_study_session(session_id, user_id)
     }
@@ -134,16 +151,18 @@ classDiagram
     class SchedulerService {
         <<module>>
         +int SESSION_MINUTES
-        +generate_schedule(lectures, exams, availability, existing_sessions, session_minutes, current_datetime)
+        +generate_schedule(lectures, exams, availability, existing_sessions, session_minutes, break_minutes, current_datetime)
     }
 
     class ProgressAnalytics {
         <<logical service>>
-        +get_study_hours()
-        +get_session_statistics()
-        +get_course_progress()
+        +get_study_hours(user_id)
+        +get_session_statistics(user_id)
+        +get_course_progress(user_id)
     }
 
+    User "1" -- "0..1" UserPreferences : configures
+    User "1" -- "0..*" AvailabilityException : defines
     User "1" -- "0..*" Subject : owns
     User "1" -- "0..*" Availability : defines
     User "1" -- "0..*" WeeklyAvailability : defines
@@ -152,11 +171,15 @@ classDiagram
     Subject "1" -- "0..*" Exam : has
     Lecture "1" -- "0..*" StudySession : scheduled into
 
+    RequestGuard ..> User : verifies identity
+    RequestGuard ..> DatabaseOperations : account lookup
     AuthenticationService ..> User : authenticates
     AuthenticationService ..> DatabaseOperations : account lookup
 
     DatabaseOperations ..> DatabaseManager : uses
 
+    DatabaseOperations ..> UserPreferences : manages
+    DatabaseOperations ..> AvailabilityException : manages
     DatabaseOperations ..> User : manages
     DatabaseOperations ..> Subject : manages
     DatabaseOperations ..> Lecture : manages
@@ -167,7 +190,8 @@ classDiagram
 
     SchedulerService ..> Lecture : reads
     SchedulerService ..> Exam : prioritizes by
-    SchedulerService ..> Availability : consumes
+    SchedulerService ..> UserPreferences : uses supplied durations
+    SchedulerService ..> Availability : consumes prepared intervals
     SchedulerService ..> StudySession : generates
 
     ProgressAnalytics ..> Subject : summarizes
@@ -180,6 +204,8 @@ classDiagram
 | Logical Class | Responsibility | Database Table |
 |---|---|---|
 | User | Represents a student account and academic data owner. | users |
+| UserPreferences | Stores study and break preferences. | user_preferences |
+| AvailabilityException | Stores a dated exclusion or override. | availability_exceptions |
 | Subject | Represents an academic course belonging to a user. | subjects |
 | Lecture | Represents a lecture, duration, and completion status. | lectures |
 | Exam | Represents an academic examination and deadline. | exams |
@@ -187,8 +213,7 @@ classDiagram
 | WeeklyAvailability | Represents recurring weekly availability. | weekly_availability |
 | StudySession | Represents a scheduled lecture study interval. | study_sessions |
 
-The domain model contains seven conceptual entities and
-33 attributes corresponding to the Phase 2 database schema.
+The domain model contains nine conceptual entities corresponding to the final database schema.
 
 The Boolean completion attributes represent SQLite INTEGER
 values restricted to 0 and 1.
@@ -203,6 +228,8 @@ Python class attribute currently exists.
 
 | Source | Target | Multiplicity | Meaning |
 |---|---|---|---|
+| User | UserPreferences | 1 to 0..1 | One preference row at most; initialized for new accounts. |
+| User | AvailabilityException | 1 to 0..* | At most one exception per date. |
 | User | Subject | 1 to 0..* | A user can own multiple subjects. |
 | User | Availability | 1 to 0..* | A user can define multiple study intervals. |
 | User | WeeklyAvailability | 1 to 0..* | A user can define recurring availability. |
@@ -226,7 +253,7 @@ Source: database/db.py
 
 Responsibilities:
 
-- Establish SQLite database connections.
+- Establish SQLite or PostgreSQL database connections.
 - Initialize the database schema.
 - Enable foreign key enforcement.
 - Support schema versioning and migration in Phase 2.
@@ -239,7 +266,8 @@ Responsibilities:
 
 - Manage user account records.
 - Manage subjects, lectures, and exams.
-- Manage availability and weekly availability.
+- Manage availability, weekly availability, exceptions and preferences.
+- Transactionally replace incomplete study sessions.
 - Create and retrieve study sessions.
 - Update lecture and study session completion.
 - Enforce user ownership in Phase 2 database operations.
@@ -265,6 +293,7 @@ Inputs:
 - Available study intervals.
 - Existing study sessions.
 - Configurable session duration, defaulting to 60 minutes.
+- Break duration (application preference defaults to 10 minutes).
 - Optional current date and time.
 
 Responsibilities:
@@ -279,8 +308,7 @@ Responsibilities:
 The function returns generated sessions and unscheduled lecture
 minutes. It does not directly write to the database.
 
-Weekly availability is prepared into date-specific study intervals
-by the scheduling route before the scheduling function is called.
+The scheduling route resolves weekly availability and exceptions into dated intervals, reads preferences, and persists generated or replacement sessions while preserving completed sessions.
 
 ## 7. Progress Analytics
 
@@ -288,9 +316,9 @@ Source: database/operations.py and app.py on main.
 
 ProgressAnalytics is a logical grouping of the existing functions:
 
-- get_study_hours()
-- get_session_statistics()
-- get_course_progress()
+- get_study_hours(user_id)
+- get_session_statistics(user_id)
+- get_course_progress(user_id)
 
 Responsibilities:
 
@@ -298,9 +326,7 @@ Responsibilities:
 - Calculate completed and incomplete session counts.
 - Calculate progress percentages for academic subjects.
 
-The current analytics implementation uses the existing single-user
-database interface. User-scoped analytics integration is required
-before it can be used safely with the Phase 2 multi-user database.
+Analytics functions require user_id and apply owner-scoped queries. The dashboard uses authenticated identity from Flask g.user.
 
 No analytics implementation is modified by this documentation.
 
@@ -309,6 +335,10 @@ No analytics implementation is modified by this documentation.
 | Application Component | Source File |
 |---|---|
 | Dashboard and session routes | app.py |
+| Authentication routes | routes/auth.py |
+| Authentication service | services/auth_service.py |
+| Authentication and CSRF guard | utils/auth_guard.py |
+| Preferences | routes/settings.py |
 | Course management | routes/courses.py |
 | Lecture management API | routes/lectures.py |
 | Exam management API | routes/exams.py |
@@ -323,7 +353,7 @@ Flask routes coordinate HTTP requests and database operations.
 The scheduling route prepares inputs for the scheduler and
 persists generated sessions using database operations.
 
-### Planned Authentication Component
+### Implemented Authentication Component
 
 AuthenticationService is a conceptual Phase 2 component
 representing registration, login, logout, authenticated
@@ -331,12 +361,7 @@ identity retrieval, and access control.
 
 Related issues: #44, #45, and #47.
 
-Its operations are proposed design responsibilities, not
-confirmed Python function names or implemented interfaces.
-
-The database layer provides account storage and retrieval.
-Authentication integration must supply a verified user identity
-before academic operations can be accessed.
+Registration and password verification are implemented in services/auth_service.py; authentication routes handle sessions; utils/auth_guard.py enforces request protection and verified identity. UML signatures are simplified abstractions.
 
 Database initialization supports an optional legacy_owner
 argument for migration of existing academic records.
@@ -350,6 +375,8 @@ Direct ownership:
 - User to Subject.
 - User to Availability.
 - User to WeeklyAvailability.
+- User to UserPreferences.
+- User to AvailabilityException.
 
 Indirect ownership:
 
@@ -360,8 +387,7 @@ Indirect ownership:
 Database ownership checks require the application to supply
 a verified user identity.
 
-The logical class diagram does not imply that authentication
-or request-level authorization has already been integrated.
+Authentication and request-level authorization are integrated. The diagram describes conceptual entities, not literal Python classes.
 
 ## 10. UML Notation
 
@@ -374,7 +400,7 @@ or request-level authorization has already been integrated.
 | Solid line | Domain association. |
 | Dashed arrow | Logical dependency. |
 | Module stereotype | Abstraction of an existing Python module. |
-| Planned stereotype | Proposed component awaiting implementation. |
+| Logical service stereotype | Abstraction of implemented functions. |
 
 ## 11. Design and Color Palette
 
@@ -390,7 +416,7 @@ The diagram retains the color palette used in the database ERD.
 
 | Component | Reference |
 |---|---|
-| Application baseline | main at 461219f |
+| Final application baseline | b33fba8 |
 | Multi-user database | feature/multi-user-database at 148bc34 |
 | Database implementation | Draft PR #78 |
 | Updated database ERD | Draft PR #85 |
@@ -405,15 +431,15 @@ The diagram retains the color palette used in the database ERD.
 
 - [x] Reviewed existing application functions.
 - [x] Reviewed the Phase 2 database schema.
-- [x] Identified all seven logical domain entities.
+- [x] Identified all nine logical domain entities.
 - [x] Documented attributes and data types.
 - [x] Documented associations and multiplicities.
 - [x] Documented database access operations.
 - [x] Documented scheduling responsibilities.
 - [x] Documented progress analytics responsibilities.
-- [x] Identified pending integration dependencies.
-- [x] Included planned authentication responsibilities.
+- [x] Documented integrated dependencies.
+- [x] Included implemented authentication responsibilities.
 - [x] Structural verification.
 - [ ] Mermaid rendering verification.
-- [ ] Team review and approval.
-- [ ] Final documentation merge.
+- [ ] Team review and approval of final update.
+- [ ] Final diagram update merge.

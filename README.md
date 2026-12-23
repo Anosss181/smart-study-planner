@@ -1,414 +1,319 @@
 # Smart Study Planner
 
-## Live Demo
-
-[Visit Smart Study Planner](https://smartstudyplanner.pythonanywhere.com/)
-
 ![Python](https://img.shields.io/badge/Python-3.13-blue)
 ![Flask](https://img.shields.io/badge/Flask-Web_Framework-black)
-![SQLite](https://img.shields.io/badge/SQLite-Database-blue)
-![Testing](https://github.com/Anosss181/smart-study-planner/actions/workflows/python-tests.yml/badge.svg)
+![Database](https://img.shields.io/badge/Database-SQLite%20%7C%20PostgreSQL-blue)
+[![Python Tests and Deployment](https://github.com/Anosss181/smart-study-planner/actions/workflows/python-tests.yml/badge.svg)](https://github.com/Anosss181/smart-study-planner/actions/workflows/python-tests.yml)
+
+**Live application:** [Smart Study Planner on PythonAnywhere](https://smartstudyplanner.pythonanywhere.com)
+
+**Phase 2 status:** All assigned application features are integrated. Local regression, manual functional checks, the live smoke test and post-reload persistence checks passed as reported by the team leader. Final documentation review and acceptance are tracked in the [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2).
+
+Documentation baseline: 23 December 2026, tested application revision [`b33fba8`](https://github.com/Anosss181/smart-study-planner/commit/b33fba86cc0e8c3c12b0a91460c286404cd27cbc).
 
 ## Project Overview
 
-Smart Study Planner is a web-based application designed to help university students organize their academic workload and manage their study time efficiently.
+Smart Study Planner is a multi-user web application developed for a university Software Engineering team project. It helps students organize courses, lectures and exams, define available study hours, generate personalized study schedules and monitor their progress.
 
-The system automatically generates study schedules based on lecture durations, exam deadlines, and student availability.
-
-The application supports multiple users, with authentication and user-specific data management.
-
-## Problem Statement
-
-University students often struggle to balance multiple courses, lectures, exam deadlines, and limited study time.
-
-Smart Study Planner provides a centralized solution for academic organization, automated scheduling, and study progress tracking.
-
-## Project Objectives
-
-- Organize academic courses.
-- Manage lectures and exam deadlines.
-- Manage available study hours.
-- Automatically generate study schedules.
-- Prevent overlapping study sessions.
-- Prioritize subjects based on exam deadlines.
-- Track study progress.
-- Provide secure user authentication and separate user data.
+The scheduler prioritizes academic deadlines, allocates work within available time and reports remaining unscheduled study time. Each student signs in to an independent account with separate academic records, availability, preferences and study progress.
 
 ## Implemented Features
 
-### User Authentication
+| Area | Current functionality |
+| --- | --- |
+| Accounts | Registration, login, logout, password hashing and authenticated sessions. |
+| Data isolation | User-scoped academic records, availability, preferences and analytics; ownership checks on protected operations. |
+| Courses | Add, view, edit and delete eligible courses; validate input and enforce course-code uniqueness per account. |
+| Lectures | Add, view, edit and delete eligible lectures; validate titles and durations and protect linked study sessions. |
+| Exams | Add, view, edit and delete exams; validate exam dates and use updated deadlines in schedule generation. |
+| Availability | Save dated and recurring weekly availability, manage multiple non-overlapping slots on a day, and exclude or override recurring hours for a specific date. Validate ranges and overlaps. |
+| Schedule generation | Prioritize upcoming exams, exclude past availability, respect date exceptions and breaks, avoid overlaps and report unscheduled work. |
+| Smart rescheduling | Regenerate incomplete sessions using current inputs while preserving completed sessions, avoiding duplicates and protecting updates transactionally. |
+| Study preferences | Per-user study sessions of 15–180 minutes and breaks of 0–60 minutes; defaults of 60 and 10 minutes respectively. |
+| Weekly calendar | Display scheduled sessions for the selected week and navigate between weeks. |
+| Progress analytics | Track total, completed and remaining study time, session counts and course-level progress. |
+| Responsive interface | Shared navigation, forms, authentication pages and responsive layouts. |
+| Deployment | PythonAnywhere hosting, PostgreSQL support and a GitHub Actions test-and-deploy workflow. |
 
-- User registration and login.
-- User authentication and session management.
-- User-specific data isolation.
-- Protected application routes.
+## Phase 2 Delivery Status
 
-### Course Management
-
-- Add, view, edit, and delete courses.
-- Validate required course information.
-- Prevent duplicate course codes.
-- Protect database relationships.
-
-### Lecture and Exam Management
-
-- Add lectures with study durations.
-- Associate lectures with courses.
-- Manage exam information and deadlines.
-- Validate academic data.
-
-### Study Availability
-
-- Configure weekly study availability.
-- Support date-specific availability.
-- Save and retrieve availability information.
-- Validate dates and time ranges.
-
-### Automatic Schedule Generation
-
-- Prioritize lectures based on exam deadlines.
-- Divide lectures into manageable study sessions.
-- Allocate sessions within available study hours.
-- Prevent overlapping study sessions.
-- Exclude past availability.
-- Report remaining unscheduled study time.
-
-### Dashboard and Progress Tracking
-
-- Display total courses.
-- Display upcoming exams.
-- Display completed study sessions.
-- Calculate study progress percentage.
-- Mark study sessions as completed.
-- Store progress in the database.
-
-### User Interface
-
-- Shared navigation sidebar.
-- Consistent page layouts.
-- Unified colors and typography.
-- Styled forms and tables.
-- Validation error messages.
+- Multiple availability slots and overlap validation ([#50](https://github.com/Anosss181/smart-study-planner/issues/50)), date exceptions ([#51](https://github.com/Anosss181/smart-study-planner/issues/51)) and smart rescheduling ([#52](https://github.com/Anosss181/smart-study-planner/issues/52)) are integrated.
+- Availability saving and restart regression coverage are documented in [availability persistence](docs/availability-persistence.md). The original Phase 1 failure's root cause was not confirmed; current behavior and regression coverage were verified.
+- User stories, use case, sequence and activity diagrams, updated scheduling flowchart, and deployment guide are available under `docs/`.
+- Final Scrum records, documentation reconciliation and sign-off remain tracked in [#65](https://github.com/Anosss181/smart-study-planner/issues/65), [#76](https://github.com/Anosss181/smart-study-planner/issues/76) and [#77](https://github.com/Anosss181/smart-study-planner/issues/77).
 
 ## Technology Stack
 
-| **Technology** | **Purpose** |
-|---|---|
-| Python 3.13 | Backend development |
-| Flask 3.1.3 | Web framework |
-| HTML | Frontend structure |
-| CSS | User interface styling |
-| Bootstrap | UI components |
-| JavaScript | Interactive functionality |
-| SQLite | Production database |
-| PostgreSQL | Alternative database support |
-| Pytest | Automated testing |
-| Git | Version control |
-| GitHub | Team collaboration |
-| GitHub Projects | Project management |
-| GitHub Actions | Continuous Integration and Deployment |
-| PythonAnywhere | Production hosting |
-| WSGI | Production application server |
+| Technology | Purpose |
+| --- | --- |
+| Python 3.13, Flask | Application runtime and web framework |
+| Jinja2, HTML, CSS, Bootstrap, JavaScript | Templates, presentation and interaction |
+| SQLite | Default local database |
+| PostgreSQL, psycopg | Optional PostgreSQL database backend |
+| Werkzeug | Password hashing and web utilities |
+| Pytest | Automated tests |
+| Git, GitHub, GitHub Projects | Version control, collaboration and backlog management |
+| GitHub Actions | Continuous integration and automated deployment |
+| PythonAnywhere | Hosted application and WSGI environment |
 
 ## Team Members
 
-| Member | Role | Responsibilities |
-|---|---|---|
-| Anas | Team Leader | Course management, project coordination, README, CI improvements, and integration |
-| Hamza | Database Developer | Database design, lectures, exams, and ER diagram |
-| Nour | Availability Developer | Study availability and time validation |
-| Merna | Algorithm Developer | Scheduling algorithm, schedule page, testing, and algorithm documentation |
-| Aliaa | Frontend and DevOps Developer | Shared UI, dashboard, progress tracking, CI, deployment, and GitHub templates |
+| Member | GitHub | Phase 2 responsibilities |
+| --- | --- | --- |
+| Anas | [Anosss181](https://github.com/Anosss181) | Team leadership, registration, authentication, isolation, security tests, SRS, milestones, Scrum, shared deployment, README and final acceptance. |
+| Hamza | [Hamzahmad6](https://github.com/Hamzahmad6) | Multi-user database, migration, lecture and exam management, ERD, class diagram and academic database tests. |
+| Nour | [nournasr20](https://github.com/nournasr20) | Availability defect, multiple slots, exceptions, availability tests, user stories and use case diagram. |
+| Merna | [MerIAmrR13](https://github.com/MerIAmrR13) | Custom session settings, smart rescheduling, scheduler and integration tests, behavioral diagrams. |
+| Aliaa | [aliaa619](https://github.com/aliaa619) | Analytics, calendar, responsive UI, architecture, deployment diagrams, dashboard tests, CI/CD, hosting and deployment documentation. |
 
-## System Architecture
+Responsibilities reflect the project's assigned work. All ten required Phase 2 feature issues (#44, #45, #48–#55) and the supporting data-isolation issue #47 are closed; final release sign-off remains separate.
 
-The application follows a modular architecture using Flask, routes, HTML templates, service modules, and database operations.
+## Architecture and Project Structure
 
-The presentation layer communicates with Flask routes. The routes handle application requests, authentication, and business logic.
-
-The application uses a database layer to manage user accounts, academic information, study availability, and generated study sessions.
-
-The application is deployed on PythonAnywhere using a WSGI configuration.
-
-## Project Structure
+The Flask application factory configures the application, initializes the database, registers Blueprints and applies authentication and CSRF protection. Routes connect Jinja templates and request handling to service modules and user-scoped database operations. The scheduler is separated from request handling.
 
 ```text
 smart-study-planner/
 ├── .github/
-│   ├── ISSUE_TEMPLATE/
-│   ├── scripts/
-│   │   └── deploy.py
-│   ├── workflows/
-│   └── pull_request_template.md
+│   ├── scripts/deploy.py
+│   └── workflows/python-tests.yml
 ├── database/
 │   ├── db.py
-│   ├── operations.py
 │   ├── errors.py
+│   ├── operations.py
+│   ├── schema.sql
 │   └── schema_postgresql.sql
 ├── docs/
+│   └── scrum/
 ├── routes/
 │   ├── auth.py
 │   ├── courses.py
 │   ├── exams.py
 │   ├── lectures.py
 │   ├── schedule.py
+│   ├── settings.py
 │   └── study_data.py
 ├── services/
+│   ├── auth_service.py
 │   └── scheduler.py
 ├── static/
-│   ├── css/
-│   └── js/
 ├── templates/
 ├── tests/
+├── utils/
+│   ├── auth_guard.py
+│   └── auth_validation.py
 ├── app.py
 ├── config.py
 ├── requirements.txt
 └── README.md
 ```
 
-## Database Design
+## Database Design and Security
 
-The database manages user accounts and academic information.
+Both supported database schemas define nine main tables:
 
-The main tables include:
+| Table | Purpose / ownership |
+| --- | --- |
+| `users` | Account details and password hashes. |
+| `user_preferences` | Per-user session and break durations. |
+| `subjects` | Courses owned by a user. |
+| `lectures` | Lectures belonging to a course. |
+| `exams` | Exam deadlines belonging to a course. |
+| `availability` | User-owned date-specific availability. |
+| `weekly_availability` | User-owned recurring availability, including multiple slots per day. |
+| `availability_exceptions` | User-owned date-specific exclusion or override of recurring hours. |
+| `study_sessions` | Scheduled study sessions belonging to lectures. |
 
-| Table | Purpose |
-|---|---|
-| users | Stores registered user accounts |
-| subjects | Stores academic courses |
-| lectures | Stores lectures and durations |
-| exams | Stores examination deadlines |
-| availability | Stores date-specific study availability |
-| weekly_availability | Stores recurring weekly availability |
-| study_sessions | Stores generated sessions and completion status |
+Course ownership determines access to associated lectures, exams and study sessions. Foreign keys, constraints and user-scoped queries protect relationships and data access. Account email addresses are normalized before registration and login.
 
-The database uses primary keys, foreign keys, unique constraints, and validation constraints to maintain data integrity.
+- Passwords are hashed using Werkzeug rather than stored in plaintext.
+- Flask sessions identify authenticated users; protected operations apply ownership checks and CSRF validation.
+- Session cookies use HttpOnly and SameSite=Lax. Secure cookies are enabled when `APP_ENV=production`.
+- The configured permanent session lifetime is eight hours. Debug mode is disabled by default.
 
-The application uses SQLite in production and also supports PostgreSQL through the `DATABASE_URL` environment variable.
+SQLite is the default backend; setting `DATABASE_URL` selects PostgreSQL. SQLite schema version 3 includes user preferences and availability exceptions; the database module migrates supported earlier schemas. A populated legacy Phase 1 database requires an explicit owner for migration; back up old databases and do not assign legacy data to an arbitrary account. PostgreSQL initialization uses its separate schema and backfills missing preferences. These are distinct initialization/migration paths, not an automatic SQLite-to-PostgreSQL data transfer.
 
-## Installation and Setup
+Production database credentials, session secrets and private data must never be committed. The [deployment guide](docs/DEPLOYMENT.md) identifies SQLite as the hosted backend. Anas reported that previously saved course data remained available after a PythonAnywhere application reload performed by Aliaa on 23 December 2026. Backup restoration and full infrastructure auditing were not performed in this check.
 
-### Prerequisites
+## Local Installation and Setup
 
-- Python 3.13 recommended
-- Git
-- VS Code recommended
+### 1. Prerequisites and clone
 
-### 1. Clone the Repository
+Install Python 3.13 and Git. Clone the repository if you do not already have a local copy:
 
 ```bash
 git clone https://github.com/Anosss181/smart-study-planner.git
 cd smart-study-planner
-```
-
-### 2. Create a Virtual Environment
-
-```bash
 python -m venv .venv
 ```
 
-### 3. Activate the Virtual Environment
+### 2. Activate the environment and install dependencies
 
 Windows PowerShell:
 
 ```powershell
 .\.venv\Scripts\Activate.ps1
-```
-
-Linux or macOS:
-
-```bash
-source .venv/bin/activate
-```
-
-### 4. Install Dependencies
-
-```bash
 python -m pip install -r requirements.txt
 ```
 
-### 5. Initialize the Database
+If PowerShell blocks activation, run `Set-ExecutionPolicy -Scope Process -ExecutionPolicy RemoteSigned` and retry activation.
+
+Linux/macOS:
+
+```bash
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+```
+
+Reinstall requirements after pulling changes that introduce new dependencies, including psycopg.
+
+### 3. Configure a local development environment
+
+Use a fresh development database file instead of an existing Phase 1 database or a production database. Generate a development-only secret for the current shell. Keep the same secret while running a local session; a new secret invalidates previously signed session cookies.
+
+Windows PowerShell:
+
+```powershell
+Remove-Item Env:DATABASE_URL -ErrorAction SilentlyContinue
+Remove-Item Env:TEST_DATABASE_URL -ErrorAction SilentlyContinue
+$env:APP_ENV = "development"
+$env:SECRET_KEY = (python -c "import secrets; print(secrets.token_hex(32))")
+$env:DB_PATH = (Join-Path (Get-Location) "database\development.db")
+```
+
+Linux/macOS:
+
+```bash
+unset DATABASE_URL TEST_DATABASE_URL
+export APP_ENV=development
+export SECRET_KEY="$(python -c 'import secrets; print(secrets.token_hex(32))')"
+export DB_PATH="$PWD/database/development.db"
+```
+
+| Variable | Purpose |
+| --- | --- |
+| `SECRET_KEY` | Required Flask session-signing secret. |
+| `APP_ENV` | Set to `production` for HTTPS-only session cookies in production. |
+| `DB_PATH` | Optional SQLite file path; defaults to `database/study_planner.db`. |
+| `DATABASE_URL` | Optional PostgreSQL connection URL; takes precedence over SQLite. |
+| `TEST_DATABASE_URL` | Optional connection URL for a separate PostgreSQL test database. |
+
+Do not reuse a production secret or connection URL locally. Environment values above are scoped to the current shell.
+
+### 4. Initialize and run
 
 ```bash
 python -m database.db
-```
-
-### 6. Configure Environment Variables
-
-Configure the required application environment variables before running the application.
-
-At minimum, provide a `SECRET_KEY` for the Flask application.
-
-For PostgreSQL, configure `DATABASE_URL` with the database connection string. If it is not configured, the application uses its SQLite database configuration.
-
-### 7. Run the Application
-
-```bash
 python app.py
 ```
 
-Open the application in your browser:
-
-```text
-http://127.0.0.1:5000/
-```
+Open [http://127.0.0.1:5000/](http://127.0.0.1:5000/). The application also initializes the configured database at startup. The local Flask server is for development, not a public production server.
 
 ## How to Use
 
-1. Register a new account or log in.
-2. Open the dashboard.
-3. Add academic courses.
-4. Add lectures and exam deadlines.
-5. Configure study availability.
-6. Generate a study schedule.
-7. Review generated study sessions.
-8. Mark completed sessions.
-9. Monitor study progress from the dashboard.
+1. Register a personal account and log in.
+2. Add courses, lectures and upcoming exams.
+3. Save recurring weekly availability or dated study hours; add multiple non-overlapping slots and date exceptions as needed.
+4. Open Settings to choose study-session and break durations.
+5. Generate a study schedule and inspect the weekly calendar.
+6. Mark study sessions as completed and monitor dashboard analytics. Regenerate the schedule when inputs change; completed sessions are preserved.
+7. Update academic data as needed and log out when finished.
 
 ## Automated Testing
 
-The project uses Pytest for automated testing.
-
-Run the complete test suite:
+Run the regression suite in a local development shell with no production database connection:
 
 ```bash
-python -m pytest -v
+python -m pytest -q -rs --tb=short
 ```
 
-### Test Modules
+Tests cover registration and authentication, CSRF and user data isolation, database operations and migrations, courses, lectures, exams, availability, scheduler behavior, settings, analytics and route integration.
 
-| Test Module | Coverage Area |
-|---|---|
-| test_courses.py | Course management |
-| test_database.py | Database operations |
-| test_lectures.py | Lecture management |
-| test_exams.py | Exam management |
-| test_scheduler.py | Scheduling algorithm |
-| test_schedule_integration.py | Scheduling integration |
-| test_study_data.py | Academic data and input validation |
-| test_postgresql.py | PostgreSQL database support |
+Selected modules:
 
-The automated test suite runs through GitHub Actions as part of the CI pipeline.
+| Module | Coverage |
+| --- | --- |
+| [`test_registration.py`](tests/test_registration.py), [`test_authentication.py`](tests/test_authentication.py) | Account validation and session behavior |
+| [`test_user_data_isolation.py`](tests/test_user_data_isolation.py), [`test_analytics_isolation.py`](tests/test_analytics_isolation.py) | Cross-account access and analytics isolation |
+| [`test_database.py`](tests/test_database.py), [`test_migration.py`](tests/test_migration.py) | Database constraints and SQLite migration |
+| [`test_postgresql.py`](tests/test_postgresql.py) | PostgreSQL connectivity, schema, preferences and constraints |
+| [`test_academic_integration.py`](tests/test_academic_integration.py), [`test_study_data.py`](tests/test_study_data.py) | Academic data and availability integration |
+| [`test_availability_regression.py`](tests/test_availability_regression.py), [`test_availability_restart.py`](tests/test_availability_restart.py), [`test_weekly_slot_clear.py`](tests/test_weekly_slot_clear.py) | Multiple slots, exceptions, persistence across processes and clearing weekly availability |
+| [`test_scheduler.py`](tests/test_scheduler.py), [`test_schedule_integration.py`](tests/test_schedule_integration.py), [`test_settings.py`](tests/test_settings.py) | Scheduling, duration, breaks and saved preferences |
+| [`test_dashboard.py`](tests/test_dashboard.py) | Dashboard and progress tracking |
 
-## Continuous Integration and Deployment (CI/CD)
+### Verified regression and acceptance evidence
 
-The project uses GitHub Actions to automate testing and deployment.
+| Check | Result |
+| --- | --- |
+| Tested application revision | [`b33fba8`](https://github.com/Anosss181/smart-study-planner/commit/b33fba86cc0e8c3c12b0a91460c286404cd27cbc) |
+| Local regression, 23 December 2026 | **423 passed, 51 subtests passed, 0 skipped, 0 failures** in 43.34 seconds |
+| Local environment | Windows; Python 3.15.0; isolated SQLite fixtures and dedicated PostgreSQL 17 test database |
+| Local manual testing | 15/15 reported categories passed (Anas); includes availability overlaps, both exception types, rescheduling and local restart persistence |
+| CI/CD on current application revision | [Workflow run #209](https://github.com/Anosss181/smart-study-planner/actions/runs/51208281523): test and deployment jobs succeeded; CI uses Python 3.13 |
+| Live smoke test | Registration, login and course data persistence between logins reported successful |
+| Production reload persistence | Existing test course data remained available after authorized PythonAnywhere reload (Aliaa reloaded; Anas verified) |
 
-### Continuous Integration (CI)
+Local results are based on terminal output and the team leader's reported browser checks. CI does not configure a PostgreSQL service, and a local Python 3.13 PostgreSQL run was not performed. The manual categories are not equivalent to individual verification of every SRS subcriterion; the detailed [acceptance report PR #109](https://github.com/Anosss181/smart-study-planner/pull/109) records coverage and remaining checks.
 
-Whenever code is pushed or a pull request is created, the workflow:
+### PostgreSQL integration tests
 
-1. Checks out the repository.
-2. Sets up Python 3.13.
-3. Installs project dependencies.
-4. Checks Python files using `compileall`.
-5. Runs automated tests using `pytest`.
+Provision a disposable PostgreSQL test database whose name contains `test`, with a dedicated test account. Set `TEST_DATABASE_URL` in the current shell to its connection URL. Never use the production database or set the production `DATABASE_URL` for a test run. The test fixture initializes schema and may insert records into the test database.
 
-A failed automated test causes the CI workflow to fail.
+Run the PostgreSQL module separately:
 
-### Continuous Deployment (CD)
+```bash
+python -m pytest tests/test_postgresql.py -q -rs --tb=short
+```
 
-After a successful test run, pushes to the `main` branch trigger automatic deployment:
+The fixture skips these cases when the test URL is absent and rejects an unsuitable database name or a test URL identical to the configured production URL. The test database must still be isolated independently; those safeguards do not replace proper database access controls.
 
-1. The deployment script uploads project files to PythonAnywhere.
-2. Unnecessary files, including local databases, virtual environments, and cache files, are excluded.
-3. The PythonAnywhere web application is reloaded to apply the latest changes.
+## Continuous Integration and Deployment
 
-Deployment credentials are stored securely as GitHub Actions secrets:
+The [GitHub Actions workflow](.github/workflows/python-tests.yml) runs on pushes and pull requests:
 
-- `PA_USERNAME`
-- `PA_API_TOKEN`
+1. Check out the repository and configure Python 3.13.
+2. Install the pinned requirements.
+3. Validate Python syntax with `compileall`.
+4. Run Pytest.
+5. On a successful push to `main` only, execute the deployment job.
+6. Upload tracked application files through the PythonAnywhere API, then reload the hosted website.
 
-**Deployment Status:** CI and CD are operational.
+The [deployment script](.github/scripts/deploy.py) excludes local database files, environment files and virtual environments from uploads and retries rate-limited file requests. API credentials are supplied through GitHub Secrets (`PA_USERNAME`, `PA_API_TOKEN`). A failing test job prevents deployment. The workflow does not currently configure a PostgreSQL test service or install updated dependencies into the hosted virtual environment; dependency and hosting configuration changes need separate verification by the deployment maintainer.
+
+Hosted application: <https://smartstudyplanner.pythonanywhere.com>
+
+The main workflow succeeded for the tested revision, and the reported live smoke and post-reload persistence checks provide separate operational evidence. A successful deployment job alone does not establish all production security, performance or recovery criteria.
 
 [View GitHub Actions](https://github.com/Anosss181/smart-study-planner/actions)
 
-## Documentation
+## Technical Documentation
 
-- [Database ER Diagram](docs/database-erd.md)
-- [Scheduling Algorithm Flowchart](docs/scheduling-flowchart.md)
-- [Scheduling Logic](docs/scheduling-logic.md)
-- [Scheduling Sequence Diagram](docs/scheduling-sequence-diagram.md)
+| Document | Link |
+| --- | --- |
+| Software Requirements Specification | [SRS](docs/SRS.md) |
+| Database design | [ER diagram](docs/database-erd.md) |
+| UML class model | [Class diagram](docs/class-diagram.md) |
+| User requirements | [User stories](docs/user-stories.md) · [Use case diagram](docs/use-case-diagram.md) |
+| Scheduling and system behavior | [Phase 2 sequence diagrams](docs/phase2-sequence-diagrams.md) · [Activity diagrams](docs/activity-diagrams.md) · [Flowchart](docs/scheduling-flowchart.md) · [Scheduling logic](docs/scheduling-logic.md) |
+| Availability | [Persistence verification](docs/availability-persistence.md) |
+| System architecture | [Architecture diagram](docs/system-architecture.md) |
+| Deployment architecture | [Deployment diagram](docs/uml-deployment-diagram.md) |
+| DevOps | [CI/CD documentation](docs/ci-cd-workflow.md) · [Deployment guide](docs/DEPLOYMENT.md) |
+| Agile planning | [Milestones and sprint goals](docs/milestones.md) · [Scrum records](docs/scrum/README.md) |
 
-## Project Management
+The links above were checked against the integrated repository. Earlier diagrams and dated planning documents may contain historical baseline descriptions; the current source, updated feature diagrams and acceptance evidence are authoritative for implementation status.
 
-The team uses GitHub Projects and GitHub Issues to organize tasks and track development progress.
+## Project Management and Contribution Workflow
 
-Project statuses include:
+- [Project board](https://github.com/users/Anosss181/projects/2)
+- [Phase 2 milestone](https://github.com/Anosss181/smart-study-planner/milestone/2)
+- [Issue tracker](https://github.com/Anosss181/smart-study-planner/issues)
+- [Pull requests](https://github.com/Anosss181/smart-study-planner/pulls)
 
-- Todo
-- In Progress
-- In Review
-- Done
+Work is assigned through issues, with focused branches such as `feature/*`, `fix/*`, `test/*`, `docs/*` and `devops/*`. Use focused atomic commits, run local tests, link the related issue in a pull request, obtain peer review and confirm CI results before merging. Keep the project board and Scrum records updated with actual progress, decisions and blockers.
 
-[Project Board](https://github.com/users/Anosss181/projects/2)
-
-[Project Issues](https://github.com/Anosss181/smart-study-planner/issues)
-
-[Pull Requests](https://github.com/Anosss181/smart-study-planner/pulls)
-
-## Git Workflow
-
-The project uses a branch-based development workflow.
-
-- `main`: Integrated application branch.
-- `feature/*`: Feature development.
-- `fix/*`: Bug fixes and improvements.
-- `docs/*`: Documentation updates.
-
-Changes are submitted through pull requests.
-
-Automated testing and peer review should be performed before merging changes into the main branch.
-
-## Current Scope and Limitations
-
-- The application supports user registration and authentication.
-- User-specific data isolation is implemented to keep each user's data separate.
-- The application is deployed on PythonAnywhere and accessible through the live demo.
-- SQLite is used as the production database.
-- PostgreSQL is also supported through the `DATABASE_URL` environment variable.
-- Advanced features and additional improvements may be considered for future development.
-
-## Project Milestones
-
-### Phase 1
-
-- Core application implementation.
-- Database integration.
-- Automatic scheduling.
-- Progress tracking.
-- GitHub collaboration.
-- Automated testing.
-- Continuous integration.
-- Preliminary technical documentation.
-
-Evaluation date: December 2, 2026.
-
-### Phase 2
-
-Future improvements will be determined according to the course requirements and team priorities.
-
-## Project Status
-
-The core application has been implemented and integrated into the main branch.
-
-The application supports user authentication, user-specific data management, and automatic study scheduling.
-
-The project is deployed and accessible online through PythonAnywhere.
-
-The automated testing and deployment pipelines are operational.
-
-## Repository
-
-[Smart Study Planner on GitHub](https://github.com/Anosss181/smart-study-planner)
-
-## Deployment
-
-The Smart Study Planner is deployed and available online using PythonAnywhere.
-
-**Live Website:** [https://smartstudyplanner.pythonanywhere.com/](https://smartstudyplanner.pythonanywhere.com/)
-
-The deployed application currently uses SQLite for data storage.
+Phase 1 delivered the core academic planning application. Phase 2 extends it with authenticated multi-user operation, enhanced scheduling and analytics, engineering documentation, testing and automated deployment. The application features are integrated; final delivery is subject to review of the documentation and completion or explicit disposition of remaining [system acceptance testing (#77)](https://github.com/Anosss181/smart-study-planner/issues/77) criteria.
 
 ---
 

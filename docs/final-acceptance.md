@@ -155,3 +155,26 @@ The matrix connects the original detailed SRS procedures to current reported man
 - Residual checks: see Sections 4–7; document further results or team/instructor-approved disposition before closing #77.
 
 **Verdict: FUNCTIONAL RELEASE CANDIDATE PASSED; FINAL acceptance sign-off pending.** The successful tests and reported live checks are release evidence, not a blanket assertion that all 22 detailed procedures or all mandatory course requirements have been independently verified. Close #77 after reviewed documentation and any required outstanding verification or agreed disposition.
+
+## 9. Supplemental Non-Functional Verification - 23 December 2026
+
+| Verification | Result | Evidence |
+| --- | --- | --- |
+| Mobile responsiveness | PASS (reported) | Browser responsive viewport 261 x 608; dashboard and schedule screenshots supplied |
+| Dashboard response | PASS for observed workload | HTTP 200, 245 ms |
+| Schedule response | PASS for observed workload | HTTP 200, 309 ms; seven sessions generated |
+| SQLite backup and restore | PASS (reported) | Isolated project-schema database with nine tables; record comparison, integrity and foreign-key checks |
+| Final Scrum documentation | Merged | PR #125 |
+| Final README | Merged | PR #106 |
+
+Performance measurements represent the observed live test
+account workload, not a representative large-workload or
+concurrent-user benchmark.
+
+Backup and restoration were tested locally against an isolated
+database, not against production data.
+
+The application passed the functional and operational smoke
+checks performed. Final team review and disposition of any
+remaining detailed acceptance criteria are required before
+closing Issue #77.

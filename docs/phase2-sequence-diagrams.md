@@ -15,7 +15,7 @@ sequenceDiagram
     participant Service as Auth Service
     participant Validator as Auth Validation
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     User->>Browser: Open registration page
     Browser->>Route: GET /register
@@ -99,7 +99,7 @@ sequenceDiagram
     participant Service as Auth Service
     participant Validator as Auth Validation
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     User->>Browser: Open login page
     Browser->>Route: GET /login
@@ -176,7 +176,7 @@ sequenceDiagram
     participant Browser as Frontend / Browser
     participant Route as Flask Courses Route
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     %% View courses
     User->>Browser: Open courses page
@@ -304,7 +304,7 @@ sequenceDiagram
     participant Browser as Frontend / Browser
     participant Route as Flask Lectures Blueprint
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     Note over Route: Every request requires an authenticated user
     Note over Route: POST, PUT, PATCH and DELETE also require a valid CSRF token
@@ -522,7 +522,7 @@ sequenceDiagram
     participant Browser as Frontend / Browser
     participant Route as Flask Exams Route
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     Note over Route,DB: Before every request, the route validates the authenticated user and verifies that the user exists in the database.
     Note over Route: POST, PUT and DELETE requests also require a valid CSRF token.
@@ -719,7 +719,7 @@ sequenceDiagram
     participant Guard as Global Authentication Guard
     participant Route as Flask Study Data Route
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     User->>Browser: Open study data page
     Browser->>Guard: GET /study-data
@@ -814,7 +814,7 @@ sequenceDiagram
     participant Guard as Global Authentication Guard
     participant Route as Flask Study Data Route
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     %% View weekly availability
     User->>Browser: Open weekly availability page
@@ -942,7 +942,7 @@ sequenceDiagram
     participant Guard as Global Authentication Guard
     participant Route as Flask Study Data Route
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     %% List exceptions
     User->>Browser: Open weekly availability page
@@ -1133,7 +1133,7 @@ sequenceDiagram
     participant Route as Flask Schedule Route
     participant Operations as Database Operations
     participant Scheduler as Scheduler Service
-    database DB as Database
+    participant DB as Database
 
     User->>Browser: Request schedule generation
     Browser->>Guard: POST /schedule with CSRF token
@@ -1298,7 +1298,7 @@ sequenceDiagram
     participant Route as Flask Schedule Route
     participant Operations as Database Operations
     participant Scheduler as Scheduler Service
-    database DB as Database
+    participant DB as Database
 
     Note over User,DB: Updated exams, availability, exceptions, or study preferences must be saved before requesting rescheduling.
     Note over User,Route: Rescheduling uses POST /schedule; there is no separate reschedule endpoint.
@@ -1443,7 +1443,7 @@ sequenceDiagram
     participant Guard as Global Authentication Guard
     participant App as Flask Application Route
     participant Operations as Database Operations
-    database DB as Database
+    participant DB as Database
 
     %% Load dashboard
     User->>Browser: Open dashboard

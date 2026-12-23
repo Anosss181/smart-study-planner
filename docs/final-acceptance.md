@@ -113,12 +113,12 @@ The matrix connects the original detailed SRS procedures to current reported man
 | --- | --- | --- | --- |
 | AT-15 | NFR-SEC-01–06; NFR-REL-01 | Verify password hashing, authorization, CSRF, cookie flags, session rotation, missing-secret rejection, debug disabled, HTTPS and request-size limit using appropriate isolated tests and browser inspection. | PARTIAL — security regression passed and production settings documented; comprehensive live cookie/header/request-limit inspection not independently recorded. |
 | AT-16 | NFR-DATA-01–02 | Run SQLite integrity/migration regression and PostgreSQL tests on a disposable database; verify constraints and migration rollback. | PASS — full local regression with SQLite fixtures and all six PostgreSQL integration tests enabled, no skipped or failed tests. |
-| AT-17 | NFR-DATA-03 | Save test records; coordinate an authorized restart/redeploy with Aliaa; confirm records persist and backend configuration is documented. Verify backup/restore only in a separate test environment. | PARTIAL — local restart and production reload persistence reported PASS; separate redeployment and backup-restore exercise not recorded. |
-| AT-18 | NFR-USE-01 | Desktop and mobile (~1280 px / 375 px) authentication, forms, navigation, calendar, validation and deletion confirmation remain usable. | PARTIAL — browser core workflows reported PASS; dedicated desktop/mobile viewport review not recorded. |
-| AT-19 | NFR-PERF-01 | Agree representative workload and targets with team, measure dashboard and schedule generation; SRS proposed 2 s and 5 s respectively, not an agreed or measured result. | NOT RUN — proposed workload/targets not benchmarked or confirmed as mandatory. |
+| AT-17 | NFR-DATA-03 | Save test records; coordinate an authorized restart/redeploy with Aliaa; confirm records persist and backend configuration is documented. Verify backup/restore only in a separate test environment. | PARTIAL — local restart and production reload persistence reported PASS; local backup and restore reported PASS; separate production redeployment retention not verified. |
+| AT-18 | NFR-USE-01 | Desktop and mobile (~1280 px / 375 px) authentication, forms, navigation, calendar, validation and deletion confirmation remain usable. | PARTIAL — browser core workflows reported PASS; mobile viewport testing reported PASS; detailed per-page review not recorded. |
+| AT-19 | NFR-PERF-01 | Agree representative workload and targets with team, measure dashboard and schedule generation; SRS proposed 2 s and 5 s respectively, not an agreed or measured result. | PARTIAL — dashboard 245 ms and schedule 309 ms for the observed workload; representative workload not benchmarked. |
 | AT-20 | NFR-MAINT-01; NFR-CI-01; NFR-CD-01 | Verify final regression and CI/CD on release revision; inspect workflow gating. Any deliberate failing-test demonstration must be on a disposable non-main branch, with no production impact. | PASS — final regression and main workflow succeeded; workflow gating configured; deliberate failure demonstration not performed. |
 | AT-21 | NFR-DEP-01 | Open https://smartstudyplanner.pythonanywhere.com over HTTPS; complete core flows with disposable accounts; confirm deployment revision with maintainer. | REPORTED PASS — HTTPS live smoke/login/course check and post-reload persistence; all core flows not repeated individually on production. |
-| AT-22 | NFR-DOC-01 | Validate SRS, UML diagrams, Scrum records, milestones, README links and production guide against final implementation. | PARTIAL — user stories, diagrams and deployment guide merged; README, Scrum and acceptance review pending; dated baseline discrepancies remain. |
+| AT-22 | NFR-DOC-01 | Validate SRS, UML diagrams, Scrum records, milestones, README links and production guide against final implementation. | PARTIAL — user stories, diagrams and deployment guide merged; README and Scrum merged; final acceptance review and dated baseline consistency checks remain. |
 
 ## 6. Team delivery checklist
 
@@ -129,8 +129,8 @@ The matrix connects the original detailed SRS procedures to current reported man
 | Individual contributions | Repository shows merged feature, documentation and test PRs by all five members. Detailed commit authorship, atomicity and peer-review audit remains a separate checklist. |
 | GitHub Project backlog | 53 of 56 repository issues closed at the tested baseline; #65, #76 and #77 remained open. Confirm the Project board matches issue status before milestone closure. |
 | Technical documentation | #11/#12, #59–61 and #75 closed and documents integrated. Review older SRS/milestones snapshots and structural diagrams against the final schema and features. |
-| Agile documentation | [PR #125](https://github.com/Anosss181/smart-study-planner/pull/125) records the team-confirmed 22 December final sprint review/retrospective and subsequent testing evidence. Review and merge pending at the reporting snapshot. |
-| Final README | [PR #106](https://github.com/Anosss181/smart-study-planner/pull/106) updated for integrated features, test evidence and verified URL; peer review and merge pending. |
+| Agile documentation | [PR #125](https://github.com/Anosss181/smart-study-planner/pull/125) records the team-confirmed 22 December final sprint review/retrospective and subsequent testing evidence. Merged through PR #125. |
+| Final README | [PR #106](https://github.com/Anosss181/smart-study-planner/pull/106) updated for integrated features, test evidence and verified URL; merged through PR #106. |
 | Student Developer Pack | Confirm any course-required account evidence separately without publishing private account information. |
 | Demo | Final team meeting confirmed transition to acceptance and discussion preparation; rehearsal and exact discussion date not recorded. |
 
@@ -139,8 +139,8 @@ The matrix connects the original detailed SRS procedures to current reported man
 - Implementation and integration issues #43, #50–#52, #69, #70 and #72 are closed. Availability/exceptions, rescheduling and persistence were exercised in the final local regression and reported manual checks.
 - The original Phase 1 availability failure's root cause remains unconfirmed; no recurrence was reported in current tests.
 - All six PostgreSQL integration tests were included in the final successful local run. CI uses Python 3.13 without a PostgreSQL service; local PostgreSQL testing used Python 3.15.0.
-- The production reload check passed for the existing test course as reported by Aliaa and Anas. Separate redeployment retention, backup-restore, detailed production security review and full multi-account live acceptance are not independently verified here.
-- Dedicated mobile viewport and representative performance benchmark results are not recorded. The proposed performance thresholds must be confirmed before they are treated as mandatory.
+- The production reload check passed for the existing test course as reported by Aliaa and Anas. Separate production redeployment retention, detailed production security review and full multi-account live acceptance are not independently verified here.
+- Mobile viewport testing, local backup and restore, and observed response times are recorded in Section 9. Representative performance benchmarking remains unperformed. The proposed performance thresholds must be confirmed before they are treated as mandatory.
 - SRS, milestones, structural diagrams, README and Scrum records require final consistency/review; verify the project board, contributions and any instructor-specific requirements.
 - No new failed case was reported during the final run. Record any discovered defect separately, with steps to reproduce, expected and observed behavior and a sanitized environment/revision reference.
 
@@ -178,3 +178,7 @@ The application passed the functional and operational smoke
 checks performed. Final team review and disposition of any
 remaining detailed acceptance criteria are required before
 closing Issue #77.
+
+## 10. Final CI/CD Verification
+
+GitHub Actions workflow [#217](https://github.com/Anosss181/smart-study-planner/actions/runs/51218172830) initially encountered a PythonAnywhere reload timeout. The subsequent attempt completed successfully, including automated tests, file uploads and website reload. No application code change was required.

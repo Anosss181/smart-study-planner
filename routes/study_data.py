@@ -242,6 +242,12 @@ def create_weekly_availability():
     starts = request.form.getlist("start_time")
     ends = request.form.getlist("end_time")
 
+    if not days and not starts and not ends and request.form.get("clear") == "1":
+        replace_weekly_availability([], user_id=user_id)
+        return jsonify({
+            "message": "Availability saved successfully!"
+        }), 200
+
     if not days or len(days) != len(starts) or len(days) != len(ends):
 
         return jsonify({

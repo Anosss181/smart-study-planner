@@ -220,10 +220,22 @@ weekDays.forEach((day, index) => {
 
     addButton.addEventListener("click", function() {
 
+        const firstSlot = slotsContainer.querySelector(".availability-slot");
+        const emptyPlaceholder = !checkbox.checked &&
+            slotsContainer.children.length === 1 && firstSlot &&
+            !firstSlot.querySelector(".start").value &&
+            !firstSlot.querySelector(".end").value;
+
         checkbox.checked = true;
+        slotsContainer.querySelectorAll("input").forEach(input => {
+            input.disabled = false;
+        });
 
+        if (emptyPlaceholder) {
+            firstSlot.querySelector(".start").focus();
+            return;
+        }
         addSlot(slotsContainer, "", "", true);
-
     });
 
     daysContainer.appendChild(row);
@@ -325,10 +337,10 @@ document.getElementById("availabilityForm")
     }
 
 
-    if (error || selectedSlots === 0) {
+    if (error) {
 
         result.textContent =
-            "Please select at least one day and enter valid times for all slots.";
+            "Please enter valid times for all selected slots.";
 
         result.className = "mt-3 text-danger";
 
@@ -338,6 +350,10 @@ document.getElementById("availabilityForm")
 
 
     // Send all slots to the backend
+
+    if (selectedSlots === 0) {
+        formData.append("clear", "1");
+    }
 
     for (const day in availabilityByDay) {
 
